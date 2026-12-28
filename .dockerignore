@@ -1,0 +1,8 @@
+# Send only what the lab images need.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!src
+!lab
+**/__pycache__

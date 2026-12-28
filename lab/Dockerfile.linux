@@ -1,0 +1,24 @@
+# One image recipe for both Linux lab containers. Only the files in lab/<VARIANT>/ differ.
+# Build it from the repository root: see lab/compose.linux.yaml.
+FROM ghcr.io/astral-sh/uv:latest AS uv
+
+FROM ubuntu:24.04
+COPY --from=uv /uv /usr/local/bin/uv
+
+# Installing SSH creates host keys. Delete them so no private key is stored in the image.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends openssh-server python3 \
+    && rm -rf /var/lib/apt/lists/* /etc/ssh/ssh_host_* \
+    && mkdir -p /run/sshd
+
+WORKDIR /opt/ssc
+COPY pyproject.toml uv.lock README.md ./
+COPY src ./src
+RUN uv sync --locked --no-dev --no-editable --no-cache --python /usr/bin/python3 \
+    && ln -s /opt/ssc/.venv/bin/ssc /usr/local/bin/ssc
+
+ARG VARIANT
+COPY lab/${VARIANT}/sshd.conf /etc/ssh/sshd_config.d/lab.conf
+
+# Create fresh host keys at every first start, then run the SSH server in the foreground.
+CMD ["sh", "-c", "ssh-keygen -A && exec /usr/sbin/sshd -D -e"]
