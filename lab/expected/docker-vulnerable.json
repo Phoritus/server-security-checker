@@ -1,0 +1,10 @@
+[
+  {"id": "DKR-001", "target": "ssc-lab-vulnerable-app-1 (running)", "status": "FAIL", "severity": "MEDIUM"},
+  {"id": "DKR-002", "target": "ssc-lab-vulnerable-app-1 (running)", "status": "PASS", "severity": "CRITICAL"},
+  {"id": "DKR-003", "target": "ssc-lab-vulnerable-app-1 (running)", "status": "PASS", "severity": "CRITICAL"},
+  {"id": "DKR-004", "target": "ssc-lab-vulnerable-app-1 (running)", "status": "PASS", "severity": "MEDIUM"},
+  {"id": "DKR-005", "target": "ssc-lab-vulnerable-app-1 (running)", "status": "PASS", "severity": "MEDIUM"},
+  {"id": "DKR-006", "target": "ssc-lab-vulnerable-app-1 (running)", "status": "PASS", "severity": "HIGH"},
+  {"id": "DKR-007", "target": "ssc-lab-vulnerable-app-1 (running)", "status": "FAIL", "severity": "MEDIUM"},
+  {"id": "DKR-008", "target": "ssc-lab-vulnerable-app-1 (running)", "status": "FAIL", "severity": "LOW"}
+]

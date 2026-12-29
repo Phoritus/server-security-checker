@@ -19,6 +19,14 @@ from ssc.checks.container_access import (
     check_privileged,
     check_root_user,
 )
+from ssc.checks.container_exposure import (
+    DKR_005,
+    DKR_007,
+    DKR_008,
+    check_memory_limit,
+    check_published_ports,
+    check_secret_variables,
+)
 from ssc.checks.files import LNX_005, LNX_006, check_shadow_permissions, check_world_writable
 from ssc.checks.network import LNX_007, check_exposed_services
 from ssc.checks.ssh import (
@@ -99,7 +107,10 @@ DOCKER_CHECKS: tuple[Check[Container], ...] = (
     Check(DKR_002, check_privileged),
     Check(DKR_003, check_docker_socket),
     Check(DKR_004, check_host_network),
+    Check(DKR_005, check_published_ports),
     Check(DKR_006, check_capabilities),
+    Check(DKR_007, check_secret_variables),
+    Check(DKR_008, check_memory_limit),
 )
 
 

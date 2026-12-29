@@ -10,7 +10,11 @@ cd "$(dirname "$0")/.."
 compose() { docker compose -f "lab/compose.$1.yaml" "${@:2}" </dev/null; }
 
 clean() {
-    compose linux down --rmi local --timeout 1 >/dev/null 2>&1 || true
+    compose linux down --rmi local --timeout 1 >/dev/null 2>&1 &
+    compose vulnerable down --timeout 1 >/dev/null 2>&1 &
+    compose hardened down --timeout 1 >/dev/null 2>&1 &
+    compose never-start down >/dev/null 2>&1 &
+    wait
 }
 
 if [ "${1:-}" = clean ]; then
@@ -38,15 +42,31 @@ scan() {
 mkdir -p reports
 trap clean EXIT
 echo "Building the lab (the first time takes a few minutes)"
-compose linux up --build --wait >reports/build.log 2>&1 || {
-    echo "The lab did not start. The end of reports/build.log:"
-    tail -20 reports/build.log
+compose linux up --build --wait >reports/build-linux.log 2>&1 &
+linux=$!
+{
+    compose vulnerable up --wait &&
+        compose hardened up --wait &&
+        compose never-start create # Never "up": see the warning in that file
+} >reports/build-docker.log 2>&1 &
+docker_apps=$!
+built=0
+wait "$linux" || built=1
+wait "$docker_apps" || built=1
+if [ "$built" != 0 ]; then
+    echo "The lab did not start. The end of each log in reports/:"
+    tail -n 15 reports/build-linux.log reports/build-docker.log
     exit 1
-}
+fi
 
 host_scan=(ssc scan --host --allow-port 22/tcp)
 scan linux-vulnerable 1 compose linux exec -T vulnerable "${host_scan[@]}"
 scan linux-hardened 0 compose linux exec -T hardened "${host_scan[@]}"
+
+docker_scan=(uv run --quiet ssc scan --docker)
+scan docker-vulnerable 1 "${docker_scan[@]}" --project ssc-lab-vulnerable
+scan docker-hardened 0 "${docker_scan[@]}" --project ssc-lab-hardened
+scan docker-never-start 1 "${docker_scan[@]}" --include-stopped --project ssc-lab-never-start
 
 if [ "$failed" = 0 ]; then
     echo "Success: every scan matched."
