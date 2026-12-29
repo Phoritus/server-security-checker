@@ -85,11 +85,11 @@ For LNX-001 to LNX-003, `ssc` asks the SSH server for its real settings with `ss
 - **Why it matters:** capabilities are pieces of root's power, and some are enough to control the host.
 - **Fails:** `ALL`, `SYS_ADMIN`, `SYS_MODULE`, `SYS_PTRACE`, `SYS_RAWIO`, `DAC_READ_SEARCH`, `NET_ADMIN` or `BPF` is added. Others are shown without a failure.
 
-### DKR-007: Environment variable names suggest a plain-text secret (MEDIUM)
+### DKR-007: Environment variables seem to hold a plain-text secret (MEDIUM)
 
 - **Why it matters:** variables are easy to read with `docker inspect`, and often end up in logs.
-- **Fails:** a variable with a value has a name that contains `PASSWORD`, `PASSWD`, `SECRET`, `API_KEY`, `APIKEY`, `ACCESS_KEY`, `PRIVATE_KEY` or `CREDENTIAL`, or has the whole word `TOKEN`. Names that end in `_FILE` are ignored.
-- **Limits:** only names are checked. `DATABASE_URL` is missed even if it contains a password, and a harmless name such as `ALLOW_EMPTY_PASSWORD` is reported.
+- **Fails:** a variable with a value has a name that contains `PASSWORD`, `PASSWD`, `SECRET`, `API_KEY`, `APIKEY`, `ACCESS_KEY`, `PRIVATE_KEY`, `ENCRYPTION_KEY` or `CREDENTIAL`, or has the whole word `TOKEN`, `PASS` or `PWD`. An address that contains a password, such as `postgres://user:password@host`, also fails, whatever the name is. Names that end in `_FILE` are ignored.
+- **Limits:** a secret with an unusual name, such as `NEO4J_AUTH`, is missed. A harmless name such as `ALLOW_EMPTY_PASSWORD` is reported.
 
 ### DKR-008: No memory limit is set (LOW)
 

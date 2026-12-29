@@ -5,6 +5,7 @@ secrets. Never store, log or report that output. `parse_container` keeps only wh
 """
 
 import json
+import re
 import shutil
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -15,6 +16,11 @@ from ssc.collectors.command import CommandError, CommandOutput, run_command
 CommandRunner = Callable[[Sequence[str]], CommandOutput]
 
 EVERY_ADDRESS = ("", "0.0.0.0", "::")  # noqa: S104  # nosec B104 - compared, never opened
+
+# One command has a length limit, about 32,000 characters on Windows, and each ID has 64
+MAX_IDS_PER_COMMAND = 100
+
+URL_PASSWORD = re.compile(r"://[^/\s:@]*:[^/\s@]+@")
 
 
 class DockerError(Exception):
@@ -38,6 +44,14 @@ class PublishedPort:
 
 
 @dataclass(frozen=True)
+class Variable:
+    """What is known about an environment variable. Its value is never kept."""
+
+    has_value: bool
+    has_url_password: bool = False  # Such as postgres://user:password@host
+
+
+@dataclass(frozen=True)
 class Container:
     """The settings of one container. None means that Docker did not report the setting."""
 
@@ -50,7 +64,7 @@ class Container:
     added_capabilities: tuple[str, ...] | None
     mounts: tuple[Mount, ...] | None
     ports: tuple[PublishedPort, ...] | None
-    environment: dict[str, bool] | None  # Name, and whether it has a value. Never the value.
+    environment: dict[str, Variable] | None
 
     @property
     def target(self) -> str:
@@ -113,8 +127,10 @@ def collect_containers(
             kind = "" if include_stopped else "running "
             notes.append(f"No {kind}containers were found.{hint}")
 
-    containers = _inspect(run, docker, ids) if ids else ()
-    return Containers(containers, tuple(errors), tuple(notes))
+    containers: list[Container] = []
+    for start in range(0, len(ids), MAX_IDS_PER_COMMAND):
+        containers += _inspect(run, docker, ids[start : start + MAX_IDS_PER_COMMAND])
+    return Containers(tuple(containers), tuple(errors), tuple(notes))
 
 
 def _inspect(run: CommandRunner, docker: str, ids: Sequence[str]) -> tuple[Container, ...]:
@@ -181,12 +197,14 @@ def _strings(data: dict[str, Any], *path: str) -> tuple[str, ...] | None:
     return tuple(values)
 
 
-def _environment(data: dict[str, Any]) -> dict[str, bool] | None:
+def _environment(data: dict[str, Any]) -> dict[str, Variable] | None:
     variables = _strings(data, "Config", "Env")
     if variables is None:
         return None
     parts = (variable.partition("=") for variable in variables)
-    return {name: bool(value) for name, _, value in parts}
+    return {
+        name: Variable(bool(value), bool(URL_PASSWORD.search(value))) for name, _, value in parts
+    }
 
 
 def _mounts(data: dict[str, Any]) -> tuple[Mount, ...] | None:

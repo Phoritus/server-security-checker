@@ -146,6 +146,10 @@ def test_a_port_on_one_address_is_shown_but_passes(address: str) -> None:
         "HF_TOKEN",
         "TOKEN",
         "GITHUB_TOKEN_READ",
+        "DB_PASS",
+        "DATABASE_PASS",
+        "ORACLE_PWD",
+        "CB_ENCRYPTION_KEY",
     ],
 )
 def test_names_that_suggest_a_secret_fail(name: str) -> None:
@@ -165,6 +169,11 @@ def test_names_that_suggest_a_secret_fail(name: str) -> None:
         "DB_PASSWORD=",
         "DB_PASSWORD",
         "PATH=/bin",
+        "PWD=/app",
+        "OLDPWD=/",
+        "PASS=1",
+        "BYPASS_CACHE=1",
+        "DATABASE_URL=postgres://db/app",
     ],
 )
 def test_other_variables_pass(variable: str) -> None:
@@ -173,3 +182,10 @@ def test_other_variables_pass(variable: str) -> None:
 
 def test_no_memory_limit_fails() -> None:
     assert check_memory_limit(container(Memory=0)).status is Status.FAIL
+
+
+def test_a_password_inside_an_address_fails() -> None:
+    result = check_secret_variables(container(Env=["DATABASE_URL=postgres://app:hunter2@db/app"]))
+    assert result.status is Status.FAIL
+    assert "DATABASE_URL" in " ".join(result.evidence)
+    assert "hunter2" not in result.model_dump_json()
