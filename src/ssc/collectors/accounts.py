@@ -33,3 +33,57 @@ def collect_accounts(path: Path = Path("/etc/passwd")) -> Accounts | Unavailable
         return parse_passwd(path.read_text(encoding="utf-8", errors="replace"))
     except OSError as error:
         return Unavailable(f"{path} could not be read ({error.strerror}).")
+
+
+@dataclass(frozen=True)
+class EmptyPasswords:
+    """Each account with an empty password and its user ID. No password data is kept."""
+
+    users: tuple[tuple[str, int], ...]
+    accounts_read: int
+    incomplete: tuple[str, ...]
+
+
+def collect_empty_passwords(
+    passwd: Path = Path("/etc/passwd"), shadow: Path = Path("/etc/shadow")
+) -> EmptyPasswords | Unavailable:
+    try:
+        lines = passwd.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError as error:
+        return Unavailable(f"{passwd} could not be read ({error.strerror}).")
+    empty: dict[str, int] = {}
+    in_shadow: dict[str, int] = {}
+    incomplete: list[str] = []
+    accounts = broken = 0
+    for line in lines:
+        if not line.strip() or line.startswith("#"):
+            continue
+        parts = line.split(":")
+        # Names that start with + or - are rules for a central service, not accounts
+        if len(parts) < 3 or not parts[2].isdecimal() or line[0] in "+-":
+            broken += 1
+            continue
+        accounts += 1
+        if not parts[1]:
+            empty[parts[0]] = int(parts[2])
+        elif parts[1] == "x":  # The password is in the shadow file
+            in_shadow[parts[0]] = int(parts[2])
+    if broken:
+        incomplete.append(f"{broken} line(s) of {passwd} could not be understood")
+
+    if in_shadow:
+        try:
+            lines = shadow.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError as error:
+            incomplete.append(f"{shadow} could not be read ({error.strerror})")
+            lines = []
+        broken = 0
+        for line in lines:
+            name, separator, rest = line.partition(":")
+            if separator and rest.startswith(":") and name in in_shadow:
+                empty[name] = in_shadow[name]
+            elif line.strip() and ":" not in rest:
+                broken += 1
+        if broken:
+            incomplete.append(f"{broken} line(s) of {shadow} could not be understood")
+    return EmptyPasswords(tuple(empty.items()), accounts, tuple(incomplete))

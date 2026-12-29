@@ -1,0 +1,33 @@
+# Real images from real security cases, with ssc added. See lab/compose.real-linux.yaml.
+
+# ssc needs a newer Python and C library than alpine:3.5 has, so it brings its own in /opt/tool.
+FROM python:3.13-alpine AS tool
+WORKDIR /src
+COPY pyproject.toml README.md ./
+COPY src ./src
+RUN pip install --no-cache-dir --quiet . \
+    && mkdir -p /opt/tool/usr \
+    && cp -a /lib /opt/tool/lib \
+    && cp -a /usr/lib /opt/tool/usr/lib \
+    && cp -a /usr/local /opt/tool/usr/local
+RUN printf '%s\n' '#!/bin/sh' \
+    'tool=/opt/tool' \
+    'export PYTHONHOME=$tool/usr/local' \
+    'exec $tool/lib/ld-musl-*.so.1 --library-path $tool/lib:$tool/usr/lib:$tool/usr/local/lib \' \
+    '    $tool/usr/local/bin/python3.13 -c "from ssc.cli import main; main()" "$@"' \
+    >/opt/tool/ssc \
+    && chmod +x /opt/tool/ssc
+
+# CVE-2019-5021: root has an empty password in the official Alpine images 3.3 to 3.9.
+FROM alpine:3.5 AS alpine-3.5
+COPY --from=tool /opt/tool /opt/tool
+
+FROM alpine:3.21 AS alpine-3.21
+COPY --from=tool /opt/tool /opt/tool
+
+FROM docker:28-dind AS docker
+COPY --from=tool /opt/tool /opt/tool
+# A certificate for this lab only. It is made during the build and signs itself.
+RUN openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj /CN=lab \
+    -keyout /etc/docker-key.pem -out /etc/docker-cert.pem
+ENTRYPOINT ["dockerd", "--iptables=false", "--ip6tables=false", "--bridge=none", "--storage-driver=vfs"]

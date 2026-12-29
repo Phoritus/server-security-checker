@@ -50,6 +50,20 @@ For LNX-001 to LNX-003, `ssc` asks the SSH server for its real settings with `ss
 - **Shown without a failure:** accepted ports, and services on one specific address.
 - **Limits:** that specific address could be public. Firewall rules are not read. UDP has no listening state, so a UDP client can appear for a moment.
 
+### LNX-008: An account has an empty password (HIGH or CRITICAL)
+
+- **Why it matters:** anyone who knows the name of the account may be able to become that user.
+- **Fails:** the password field of an account is empty in `/etc/passwd` or `/etc/shadow`. It is CRITICAL if the account has user ID 0, like root. A locked account (`!` or `*`) passes.
+- **Needs root**, because only root may read `/etc/shadow`. Without it the check is skipped. `ssc` never keeps or shows any password data.
+- **Limit:** other settings, such as `nullok` in PAM, decide whether the empty password really opens a login. They are not read.
+
+### LNX-009: Docker API accepts anyone from the network (CRITICAL)
+
+- **Why it matters:** whoever can use the Docker API controls the whole system.
+- **Fails:** a running `dockerd` offers its API on a TCP port without `tlsverify`, and that port is open on an address other than `127.0.0.1`. `ssc` reads the options of the program, `daemon.json` and the list of open ports.
+- **Shown without a failure:** an unprotected port that only this system can reach.
+- **Limits:** firewall rules are not read. A port that `systemd` opens for Docker with `fd://` is not found, and neither are the APIs of other container tools.
+
 ## Docker checks
 
 `ssc` reads settings with `docker inspect`. It keeps the names of environment variables and never their values. If Docker does not report a setting, the check is skipped.

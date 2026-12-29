@@ -2,7 +2,7 @@
 
 Run one command and get a prioritised, plain-English security report for a Linux and Docker server.
 
-`ssc` looks for 18 risky settings. For each problem it says what is wrong, why it matters and how to fix it. It only reads settings and never changes the system.
+`ssc` looks for 20 risky settings. For each problem it says what is wrong, why it matters and how to fix it. It only reads settings and never changes the system.
 
 **Only scan systems that you own or have permission to check.**
 
@@ -59,6 +59,8 @@ ssc list-checks
 | LNX-005 | `/etc/shadow` permissions are too open | HIGH |
 | LNX-006 | World-writable files exist in `/etc` | HIGH |
 | LNX-007 | Services listen on all network interfaces | MEDIUM |
+| LNX-008 | An account has an empty password | HIGH, or CRITICAL for root |
+| LNX-009 | Docker API accepts anyone from the network | CRITICAL |
 | DKR-001 | Container runs as root | MEDIUM |
 | DKR-002 | Container runs in privileged mode | CRITICAL |
 | DKR-003 | Docker socket is mounted inside a container | CRITICAL |
@@ -88,7 +90,7 @@ Collectors read data and make no decisions. Checks decide and read nothing. That
 
 ## Known limits
 
-- `ssc` looks for 18 specific problems. A clean report does not prove that a system is secure, and this is not a CIS Benchmark tool.
+- `ssc` looks for 20 specific problems. A clean report does not prove that a system is secure, and this is not a CIS Benchmark tool.
 - Some findings can be fine for your system, such as a web server that is meant to be public. Read the reason before you change anything.
 - `ssc` does not read firewall rules, so an open port may still be blocked.
 - SSH `Match` blocks can change the rules for some users. `ssc` checks only the general rules.

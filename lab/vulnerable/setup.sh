@@ -9,3 +9,6 @@ chmod 0644 /etc/shadow
 # LNX-006: every user can change a configuration file.
 echo "debug=true" > /etc/lab-app.conf
 chmod 0666 /etc/lab-app.conf
+# LNX-008: an account that opens without a password.
+useradd --no-create-home --shell /usr/sbin/nologin guest
+passwd --delete guest

@@ -1,0 +1,58 @@
+# Real images from real security cases. lab/real-linux.sh builds, scans and removes them.
+#
+# The Docker daemons run without extra rights, so they cannot start containers or reach the
+# host. No ports are published, and the network has no route out. Keep it that way.
+name: ssc-lab-real-linux
+
+x-common: &common
+  init: true
+  mem_limit: 512m
+
+x-docker: &docker
+  <<: *common
+  build: &build
+    context: ..
+    dockerfile: lab/Dockerfile.real-linux
+    target: docker
+
+services:
+  # https://nvd.nist.gov/vuln/detail/CVE-2019-5021
+  alpine-3.5:
+    <<: *common
+    build:
+      <<: *build
+      target: alpine-3.5
+    command: ["sleep", "600"]
+
+  alpine-3.21:
+    <<: *common
+    build:
+      <<: *build
+      target: alpine-3.21
+    command: ["sleep", "600"]
+
+  # The mistake behind the attacks on open Docker APIs
+  # https://thehackernews.com/2025/06/hackers-exploit-misconfigured-docker.html
+  docker-open:
+    <<: *docker
+    command: ["-H", "tcp://0.0.0.0:2375"]
+
+  # Looks open, but Docker reads a missing address as 127.0.0.1
+  docker-local:
+    <<: *docker
+    command: ["-H", "tcp://:2375"]
+
+  # Reachable, but only for callers with a certificate
+  docker-tls:
+    <<: *docker
+    command:
+      - --tlsverify
+      - --tlscacert=/etc/docker-cert.pem
+      - --tlscert=/etc/docker-cert.pem
+      - --tlskey=/etc/docker-key.pem
+      - -H
+      - tcp://0.0.0.0:2376
+
+networks:
+  default:
+    internal: true

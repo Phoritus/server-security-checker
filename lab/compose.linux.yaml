@@ -13,7 +13,7 @@ name: ssc-lab-linux
 x-server: &server
   init: true
   healthcheck:
-    test: ["CMD", "python3", "-c", "import socket; [socket.create_connection(('127.0.0.1', port), 1) for port in (22, 8080)]"]
+    test: ["CMD", "python3", "-c", "import socket; [socket.create_connection(('127.0.0.1', port), 1) for port in (22, 2375, 8080)]"]
     interval: 2s
     retries: 10
 
