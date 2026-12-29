@@ -4,7 +4,7 @@ This guide explains the whole project in plain English. You do not need to know 
 
 ## The project in one minute
 
-Think of a **home inspector, but for servers**. The inspector checks each lock, writes a report, and changes nothing. `ssc` does the same for a Linux server and its Docker containers. It looks for 18 known mistakes, sorts them by how serious they are, and explains how to fix each one.
+Think of a **home inspector, but for servers**. The inspector checks each lock, writes a report, and changes nothing. `ssc` does the same for a Linux server and its Docker containers. It looks for 20 known mistakes, sorts them by how serious they are, and explains how to fix each one.
 
 ## Words you need
 
@@ -54,7 +54,7 @@ If you understand these three steps, you understand the other 14 checks too. Onl
 | `lab/` | Practice servers, one badly configured and one well configured |
 | `docs/checks.md` | Every check with its exact rule and limits |
 
-## The 18 checks as simple questions
+## The 20 checks as simple questions
 
 **The Linux server**
 
@@ -65,6 +65,8 @@ If you understand these three steps, you understand the other 14 checks too. Onl
 5. Can the wrong people open the password file? (LNX-005)
 6. Can anyone change the system's settings? (LNX-006)
 7. Which programs can be reached from the network? (LNX-007)
+8. Does any account open without a password? (LNX-008)
+9. Can strangers give orders to Docker? (LNX-009)
 
 **The Docker containers**
 
@@ -140,7 +142,7 @@ Linux gives root's power to the number 0, not to the name "root". Any account wi
 No. A public web server needs it. That is why LNX-007 lets the owner accept a port with `--allow-port`, and still shows it.
 
 **What can this tool not tell you?**
-Whether the system is secure. It checks 18 settings and does not look at firewalls, software updates or application bugs.
+Whether the system is secure. It checks 20 settings and does not look at firewalls, software updates or application bugs.
 
 ## Be honest about who did what
 

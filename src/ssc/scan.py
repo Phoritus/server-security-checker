@@ -5,7 +5,12 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from ssc.checks.accounts import LNX_004, check_extra_root_accounts
+from ssc.checks.accounts import (
+    LNX_004,
+    LNX_008,
+    check_empty_account_passwords,
+    check_extra_root_accounts,
+)
 from ssc.checks.base import CheckInfo
 from ssc.checks.container_access import (
     DKR_001,
@@ -33,6 +38,7 @@ from ssc.checks.container_exposure import (
     check_published_ports,
     check_secret_variables,
 )
+from ssc.checks.docker_api import LNX_009, check_docker_api
 from ssc.checks.files import LNX_005, LNX_006, check_shadow_permissions, check_world_writable
 from ssc.checks.network import LNX_007, check_exposed_services
 from ssc.checks.ssh import (
@@ -43,9 +49,15 @@ from ssc.checks.ssh import (
     check_password_login,
     check_root_login,
 )
-from ssc.collectors.accounts import Accounts, collect_accounts
+from ssc.collectors.accounts import (
+    Accounts,
+    EmptyPasswords,
+    collect_accounts,
+    collect_empty_passwords,
+)
 from ssc.collectors.base import Unavailable
 from ssc.collectors.docker import Container, DockerError, collect_containers, find_docker
+from ssc.collectors.docker_api import DockerApi, collect_docker_api
 from ssc.collectors.files import (
     FilePermissions,
     WritableSearch,
@@ -61,9 +73,11 @@ from ssc.models import Result, ScanResult, Status
 class HostData:
     ssh: SshConfig | Unavailable
     accounts: Accounts | Unavailable
+    empty_passwords: EmptyPasswords | Unavailable
     shadow: FilePermissions | Unavailable
     etc: WritableSearch
     listeners: Listeners | Unavailable
+    docker_api: DockerApi
     allowed_ports: frozenset[Port]
 
 
@@ -105,6 +119,8 @@ HOST_CHECKS: tuple[Check[HostData], ...] = (
     Check(LNX_005, lambda data: check_shadow_permissions(data.shadow)),
     Check(LNX_006, lambda data: check_world_writable(data.etc)),
     Check(LNX_007, lambda data: check_exposed_services(data.listeners, data.allowed_ports)),
+    Check(LNX_008, lambda data: check_empty_account_passwords(data.empty_passwords)),
+    Check(LNX_009, lambda data: check_docker_api(data.docker_api, data.listeners)),
 )
 
 
@@ -127,9 +143,11 @@ def scan_host(allowed_ports: frozenset[Port]) -> ScanResult:
     data = HostData(
         ssh=collect_ssh(find_sshd(), is_root=os.geteuid() == 0),
         accounts=collect_accounts(),
+        empty_passwords=collect_empty_passwords(),
         shadow=collect_permissions(Path("/etc/shadow")),
         etc=find_world_writable(Path("/etc")),
         listeners=collect_listeners(),
+        docker_api=collect_docker_api(),
         allowed_ports=allowed_ports,
     )
     return run_checks(HOST_CHECKS, data, "host")

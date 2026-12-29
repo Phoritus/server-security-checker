@@ -5,6 +5,7 @@ from ssc import scan
 from ssc.checks.base import CheckInfo
 from ssc.collectors.base import Unavailable
 from ssc.collectors.docker import Containers, DockerError
+from ssc.collectors.docker_api import DockerApi
 from ssc.collectors.files import WritableSearch
 from ssc.models import Result, ScanResult, Severity, Status
 from ssc.scan import Check, HostData, combine, run_checks
@@ -14,9 +15,11 @@ NOTHING = Unavailable("test")
 DATA = HostData(
     ssh=NOTHING,
     accounts=NOTHING,
+    empty_passwords=NOTHING,
     shadow=NOTHING,
     etc=WritableSearch((), 0),
     listeners=NOTHING,
+    docker_api=DockerApi(frozenset(), ()),
     allowed_ports=frozenset(),
 )
 
