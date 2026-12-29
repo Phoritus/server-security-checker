@@ -130,11 +130,14 @@ def test_the_target_shows_the_name_and_state() -> None:
 
 def test_mounts_are_read() -> None:
     mounts = [
-        {"Type": "bind", "Source": "/a", "Destination": "/b"},
+        {"Type": "bind", "Source": "/a", "Destination": "/b", "RW": False},
         {"Type": "tmpfs", "Source": "", "Destination": "/c"},
     ]
     data = parse_container(inspect_data(Mounts=mounts))
-    assert data.mounts == (Mount("bind", "/a", "/b"), Mount("tmpfs", "", "/c"))
+    assert data.mounts == (
+        Mount("bind", "/a", "/b", read_only=True),
+        Mount("tmpfs", "", "/c", read_only=False),
+    )
 
 
 def test_active_and_configured_ports_are_joined_without_duplicates() -> None:

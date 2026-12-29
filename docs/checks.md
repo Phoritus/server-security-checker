@@ -94,3 +94,23 @@ For LNX-001 to LNX-003, `ssc` asks the SSH server for its real settings with `ss
 ### DKR-008: No memory limit is set (LOW)
 
 - **Why it matters:** one broken container can use all the memory and stop everything else.
+
+### DKR-009: Container shares the process list of the host (HIGH)
+
+- **Why it matters:** the container sees every program on the host. As root it can also stop them.
+- **Fails:** the container uses `--pid host` or `pid: host`. Sharing the process list of another container is not a failure.
+
+### DKR-010: Security filters of a container are switched off (MEDIUM)
+
+- **Why it matters:** seccomp blocks dangerous requests to the kernel, and AppArmor protects sensitive files. Without them it is easier to break out.
+- **Fails:** `seccomp=unconfined` or `apparmor=unconfined` is set.
+- **Shown without a failure:** `label=disable`, which switches off SELinux separation. Docker adds it by itself to some containers, and it matters only on hosts that use SELinux.
+- **Limits:** a custom profile that allows too much is not found. `systempaths=unconfined` is not checked. Privileged mode also switches filters off, and DKR-002 reports that.
+
+### DKR-011: Sensitive host path is mounted inside a container (HIGH or MEDIUM)
+
+- **Why it matters:** the path holds secrets or controls the host. A container that can write to it can take over the host.
+- **Fails for any mount:** `/`, `/etc`, `/root`, `/home`, a user's home folder, `/proc`, `/var`, `/var/lib`, `/var/lib/docker`, `/etc/shadow`, `/etc/ssh`, folders with keys such as `.ssh` and `.aws`, and the control sockets of containerd, CRI-O and Podman.
+- **Fails only for a writable mount:** `/boot`, `/dev`, `/sys`, `/usr`, program and library folders, kernel modules, and the files for scheduled jobs, `sudo`, `systemd` and PAM.
+- **Severity:** HIGH if a listed path is writable, MEDIUM if every one is read-only.
+- **Limits:** other paths are not reported, such as `/etc/nginx` or a project folder, even if they hold a secret. DKR-003 reports the Docker socket. The folders `/` and `/var` fail both checks, because they hold secrets and the socket.

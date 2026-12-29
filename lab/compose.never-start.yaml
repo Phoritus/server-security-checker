@@ -38,3 +38,16 @@ services:
   risky-capability: # DKR-006
     <<: *common
     cap_add: [SYS_ADMIN]
+
+  host-processes: # DKR-009
+    <<: *common
+    pid: host
+
+  no-filters: # DKR-010
+    <<: *common
+    security_opt: [seccomp=unconfined, apparmor=unconfined]
+
+  host-folder: # DKR-011
+    <<: *common
+    volumes:
+      - /etc:/host-etc

@@ -1,4 +1,4 @@
-"""The rules for DKR-001 to DKR-008."""
+"""The rules for DKR-001 to DKR-011."""
 
 from collections.abc import Callable
 from typing import Any
@@ -9,9 +9,12 @@ from docker_data import container, empty_container
 from ssc.checks.container_access import (
     check_capabilities,
     check_docker_socket,
+    check_host_folders,
     check_host_network,
+    check_host_processes,
     check_privileged,
     check_root_user,
+    check_security_filters,
 )
 from ssc.checks.container_exposure import (
     check_memory_limit,
@@ -30,6 +33,9 @@ CHECKS: list[tuple[str, Severity, Callable[[Container], Result]]] = [
     ("DKR-006", Severity.HIGH, check_capabilities),
     ("DKR-007", Severity.MEDIUM, check_secret_variables),
     ("DKR-008", Severity.LOW, check_memory_limit),
+    ("DKR-009", Severity.HIGH, check_host_processes),
+    ("DKR-010", Severity.MEDIUM, check_security_filters),
+    ("DKR-011", Severity.HIGH, check_host_folders),
 ]
 
 
@@ -189,3 +195,120 @@ def test_a_password_inside_an_address_fails() -> None:
     assert result.status is Status.FAIL
     assert "DATABASE_URL" in " ".join(result.evidence)
     assert "hunter2" not in result.model_dump_json()
+
+
+def test_sharing_the_process_list_of_the_host_fails() -> None:
+    assert check_host_processes(container(PidMode="host")).status is Status.FAIL
+
+
+@pytest.mark.parametrize("mode", ["", "private", "container:abc"])
+def test_other_process_lists_pass(mode: str) -> None:
+    assert check_host_processes(container(PidMode=mode)).status is Status.PASS
+
+
+@pytest.mark.parametrize(
+    "option",
+    [
+        "seccomp=unconfined",
+        "seccomp:unconfined",  # The old way to write it
+        "apparmor=unconfined",
+        "apparmor:unconfined",
+    ],
+)
+def test_a_security_filter_that_is_off_fails(option: str) -> None:
+    result = check_security_filters(container(SecurityOpt=["no-new-privileges", option]))
+    assert result.status is Status.FAIL
+    assert "no-new-privileges" not in " ".join(result.evidence)
+
+
+@pytest.mark.parametrize("option", ["no-new-privileges", "seccomp={}", "apparmor=my-profile"])
+def test_other_security_options_pass(option: str) -> None:
+    assert check_security_filters(container(SecurityOpt=[option])).status is Status.PASS
+
+
+@pytest.mark.parametrize("option", ["label=disable", "label:disable"])
+def test_selinux_that_is_off_is_shown_without_a_failure(option: str) -> None:
+    """Docker adds this option itself to privileged and '--pid host' containers."""
+    result = check_security_filters(container(SecurityOpt=[option]))
+    assert result.status is Status.PASS
+    assert "SELinux" in " ".join(result.evidence)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "/",
+        "/etc",
+        "/etc/",
+        "//etc",
+        "/etc/shadow",
+        "/root",
+        "/root/.ssh",
+        "/home",
+        "/home/me",
+        "/home/me/.ssh/id_ed25519",
+        "/home/me/.aws",
+        "/proc",
+        "/var",
+        "/var/lib/docker",
+        "/var/lib/docker/containers",
+        "/run/containerd/containerd.sock",
+        "/var/run/podman/podman.sock",
+    ],
+)
+def test_host_paths_with_secrets_fail_even_when_read_only(source: str) -> None:
+    mounts = bind(source)
+    read_only = check_host_folders(container(Mounts=mounts))
+    assert (read_only.status, read_only.severity) == (Status.FAIL, Severity.MEDIUM)
+    mounts[0]["RW"] = True
+    writable = check_host_folders(container(Mounts=mounts))
+    assert (writable.status, writable.severity) == (Status.FAIL, Severity.HIGH)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "/boot",
+        "/dev",
+        "/sys",
+        "/sys/fs/cgroup",
+        "/usr",
+        "/usr/local/bin",
+        "/lib",
+        "/lib/modules",
+        "/etc/cron.d",
+    ],
+)
+def test_system_folders_fail_only_when_writable(source: str) -> None:
+    mounts = bind(source)
+    assert check_host_folders(container(Mounts=mounts)).status is Status.PASS
+    mounts[0]["RW"] = True
+    assert check_host_folders(container(Mounts=mounts)).status is Status.FAIL
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "/etc/localtime",
+        "/etc/nginx/conf.d",
+        "/home/me/project",
+        "/var/lib/docker/volumes/data/_data",
+        "/var/log",
+        "/var/www",
+        "/srv/etc",
+        "/rooty",
+        "/dev/fuse",
+        "",
+    ],
+)
+def test_ordinary_host_paths_pass(source: str) -> None:
+    mounts = bind(source)
+    mounts[0]["RW"] = True
+    assert check_host_folders(container(Mounts=mounts)).status is Status.PASS
+
+
+def test_a_mount_that_does_not_say_read_only_counts_as_writable() -> None:
+    mounts = bind("/etc")
+    del mounts[0]["RW"]
+    result = check_host_folders(container(Mounts=mounts))
+    assert result.severity is Severity.HIGH

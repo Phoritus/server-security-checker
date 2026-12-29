@@ -82,6 +82,53 @@ DKR_006 = CheckInfo(
     reference="https://man7.org/linux/man-pages/man7/capabilities.7.html",
 )
 
+DKR_009 = CheckInfo(
+    id="DKR-009",
+    title="Container shares the process list of the host",
+    severity=Severity.HIGH,
+    why_it_matters=(
+        "The container can see every program on the host. As root it can also stop them, and "
+        "with a little more power it can read their memory and passwords."
+    ),
+    how_to_fix=(
+        "Remove '--pid host' or 'pid: host'. Monitoring tools may need it: run them as a normal "
+        "user, and only on hosts where you accept the risk."
+    ),
+    reference="https://docs.docker.com/engine/containers/run/#pid-settings---pid",
+)
+
+DKR_010 = CheckInfo(
+    id="DKR-010",
+    title="Security filters of a container are switched off",
+    severity=Severity.MEDIUM,
+    why_it_matters=(
+        "Docker normally blocks dangerous requests to the kernel with seccomp, and access to "
+        "sensitive files with AppArmor. Without them, a mistake in the program or the kernel is "
+        "easier to use to break out."
+    ),
+    how_to_fix=(
+        "Remove 'seccomp=unconfined' and 'apparmor=unconfined' from '--security-opt' or "
+        "'security_opt:'. If the program needs a blocked request, write a profile that allows "
+        "only that one."
+    ),
+    reference="https://docs.docker.com/engine/security/seccomp/",
+)
+
+DKR_011 = CheckInfo(
+    id="DKR-011",
+    title="Sensitive host path is mounted inside a container",
+    severity=Severity.HIGH,
+    why_it_matters=(
+        "The path holds secrets or controls the host. If the container can write to it, an "
+        "attacker can take over the host, for example by adding a login key or a scheduled job. "
+        "If it can only read, the attacker can still collect secrets."
+    ),
+    how_to_fix=(
+        "Mount only the file or folder that the program needs, and add ':ro' if it only reads."
+    ),
+    reference="https://docs.docker.com/engine/storage/bind-mounts/",
+)
+
 RISKY_CAPABILITIES = frozenset(
     {
         "ALL",
@@ -97,6 +144,23 @@ RISKY_CAPABILITIES = frozenset(
 
 SOCKET = re.compile(r"(/var)?/run(/user/\d+)?/docker\.sock")
 FOLDER_ABOVE_SOCKET = re.compile(r"/|/var|(/var)?/run(/user(/\d+)?)?")
+
+# Host paths that hold secrets, or control containers. A read-only mount is a problem too.
+SECRET_PATH = re.compile(
+    r"/|/etc|/root|/home(/[^/]+)?|/proc|/var|/var/lib"
+    r"|/var/lib/docker(/containers)?"
+    r"|/etc/g?shadow-?|/etc/ssh"
+    r"|(/root|/home/[^/]+)/\.(ssh|aws|kube|docker|gnupg)(/.*)?"
+    r"|(/var)?/run/(containerd(/containerd\.sock)?|crio(/crio\.sock)?|podman(/podman\.sock)?)"
+)
+# Host paths that decide what the host runs. Only a writable mount is a problem.
+CONTROL_PATH = re.compile(
+    r"/(boot|dev|usr|bin|sbin|lib|lib32|lib64)"
+    r"|/sys(/fs/cgroup)?"
+    r"|/usr/(local/)?(s?bin|lib)|(/usr)?/lib/modules(/.*)?"
+    r"|/etc/(cron[^/]*|sudoers(\.d)?|systemd|pam\.d|profile\.d|passwd|ld\.so\.preload)(/.*)?"
+    r"|/var/spool/cron(/.*)?"
+)
 
 
 def check_root_user(container: Container) -> Result:
@@ -173,3 +237,57 @@ def check_capabilities(container: Container) -> Result:
         container.target,
         *(evidence or ["No capabilities are added."]),
     )
+
+
+def check_host_processes(container: Container) -> Result:
+    if container.pid_mode is None:
+        return DKR_009.result(
+            Status.SKIPPED, container.target, "Docker did not report the process list setting."
+        )
+    if container.pid_mode == "host":
+        return DKR_009.result(
+            Status.FAIL, container.target, "The container uses the process list of the host."
+        )
+    return DKR_009.result(
+        Status.PASS, container.target, "The container does not see the processes of the host."
+    )
+
+
+def check_security_filters(container: Container) -> Result:
+    if container.security_options is None:
+        return DKR_010.result(
+            Status.SKIPPED, container.target, "Docker did not report the security options."
+        )
+    # Old versions of Docker also accepted a colon, as in "seccomp:unconfined"
+    options = {option.replace(":", "=", 1) for option in container.security_options}
+    evidence = [
+        f"{name} is switched off."
+        for name in ("seccomp", "AppArmor")
+        if f"{name.lower()}=unconfined" in options
+    ]
+    status = Status.FAIL if evidence else Status.PASS
+    if "label=disable" in options:
+        # Not a failure: Docker adds this itself to privileged and "--pid host" containers
+        evidence.append("SELinux separation is off. This matters only on hosts that use SELinux.")
+    return DKR_010.result(
+        status, container.target, *(evidence or ["seccomp and AppArmor are not switched off."])
+    )
+
+
+def check_host_folders(container: Container) -> Result:
+    if container.mounts is None:
+        return DKR_011.result(Status.SKIPPED, container.target, "Docker did not report the mounts.")
+    evidence = []
+    writable = False
+    for mount in container.mounts:
+        source = _clean(mount.source)
+        if SECRET_PATH.fullmatch(source) or (
+            not mount.read_only and CONTROL_PATH.fullmatch(source)
+        ):
+            writable = writable or not mount.read_only
+            access = "read-only" if mount.read_only else "writable"
+            evidence.append(f"The host path {source} is mounted at {mount.destination} ({access})")
+    if evidence:
+        severity = Severity.HIGH if writable else Severity.MEDIUM
+        return DKR_011.result(Status.FAIL, container.target, *evidence, severity=severity)
+    return DKR_011.result(Status.PASS, container.target, "No sensitive host path is mounted.")

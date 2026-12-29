@@ -1,0 +1,109 @@
+# WARNING: NEVER START THESE CONTAINERS.
+#
+# These are the settings of real tools and real security cases, copied from the sources named
+# below. Like compose.never-start.yaml, the containers are only created, so ssc can read their
+# settings. The real programs are replaced by a harmless image that runs "true" and exits.
+# A risky setting is not always a mistake: a monitoring tool may need it. ssc shows the risk,
+# and the owner decides.
+#
+# Left out, because ssc does not read them: named volumes, devices and sysctls.
+#
+#   Create:  docker compose -f lab/compose.real-world.yaml create
+#   Remove:  docker compose -f lab/compose.real-world.yaml down
+name: ssc-lab-real-world
+
+x-common: &common
+  image: busybox:1.37
+  command: ["true"]
+  restart: "no"
+
+services:
+  # The container that attackers create through an open Docker API to take over a server (2025)
+  # https://thehackernews.com/2025/06/hackers-exploit-misconfigured-docker.html
+  attack-2025:
+    <<: *common
+    volumes:
+      - /:/hostroot
+
+  # A build job on a shared GitLab runner: bug bounty report about escaping to the host
+  # https://hackerone.com/reports/1442118
+  gitlab-runner-job:
+    <<: *common
+    privileged: true
+
+  # Portainer controls Docker. A bug bounty report found one that was open to the internet
+  # https://hackerone.com/reports/1332433
+  portainer:
+    <<: *common
+    ports: ["9000:9000"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+
+  # https://learn.netdata.cloud/docs/netdata-agent/installation/docker
+  netdata:
+    <<: *common
+    pid: host
+    network_mode: host
+    cap_add: [SYS_PTRACE, SYS_ADMIN]
+    security_opt: ["apparmor:unconfined"]
+    volumes:
+      - /:/host/root:ro,rslave
+      - /etc/passwd:/host/etc/passwd:ro
+      - /etc/group:/host/etc/group:ro
+      - /etc/localtime:/etc/localtime:ro
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /etc/os-release:/host/etc/os-release:ro
+      - /var/log:/host/var/log:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /run/dbus:/run/dbus:ro
+
+  # https://github.com/google/cadvisor
+  cadvisor:
+    <<: *common
+    privileged: true
+    ports: ["8080:8080"]
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+
+  # https://github.com/prometheus/node_exporter
+  node-exporter:
+    <<: *common
+    user: nobody # Set by the real image
+    pid: host
+    network_mode: host
+    volumes:
+      - /:/host:ro,rslave
+
+  # https://github.com/containrrr/watchtower
+  watchtower:
+    <<: *common
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+
+  # https://www.home-assistant.io/installation/linux
+  home-assistant:
+    <<: *common
+    privileged: true
+    network_mode: host
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - /run/dbus:/run/dbus:ro
+
+  # https://github.com/wg-easy/wg-easy
+  wg-easy:
+    <<: *common
+    cap_add: [NET_ADMIN, SYS_MODULE]
+    ports: ["51820:51820/udp", "51821:51821/tcp"]
+    volumes:
+      - /lib/modules:/lib/modules:ro
+
+  # https://github.com/pi-hole/docker-pi-hole
+  pi-hole:
+    <<: *common
+    cap_add: [NET_ADMIN, SYS_TIME, SYS_NICE]
+    ports: ["53:53/tcp", "53:53/udp", "80:80/tcp", "443:443/tcp"]

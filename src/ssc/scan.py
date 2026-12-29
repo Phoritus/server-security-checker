@@ -13,11 +13,17 @@ from ssc.checks.container_access import (
     DKR_003,
     DKR_004,
     DKR_006,
+    DKR_009,
+    DKR_010,
+    DKR_011,
     check_capabilities,
     check_docker_socket,
+    check_host_folders,
     check_host_network,
+    check_host_processes,
     check_privileged,
     check_root_user,
+    check_security_filters,
 )
 from ssc.checks.container_exposure import (
     DKR_005,
@@ -111,6 +117,9 @@ DOCKER_CHECKS: tuple[Check[Container], ...] = (
     Check(DKR_006, check_capabilities),
     Check(DKR_007, check_secret_variables),
     Check(DKR_008, check_memory_limit),
+    Check(DKR_009, check_host_processes),
+    Check(DKR_010, check_security_filters),
+    Check(DKR_011, check_host_folders),
 )
 
 

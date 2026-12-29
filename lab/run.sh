@@ -15,6 +15,7 @@ clean() {
     compose vulnerable down --timeout 1 >/dev/null 2>&1 &
     compose hardened down --timeout 1 >/dev/null 2>&1 &
     compose never-start down >/dev/null 2>&1 &
+    compose real-world down >/dev/null 2>&1 &
     wait
 }
 
@@ -50,7 +51,8 @@ linux=$!
 {
     compose vulnerable up --wait &&
         compose hardened up --wait &&
-        compose never-start create # Never "up": see the warning in that file
+        compose never-start create && # Never "up": see the warnings in these two files
+        compose real-world create
 } >reports/build-docker.log 2>&1 &
 docker_apps=$!
 built=0
@@ -70,6 +72,7 @@ docker_scan=(uv run --quiet ssc scan --docker)
 scan docker-vulnerable 1 "${docker_scan[@]}" --project ssc-lab-vulnerable
 scan docker-hardened 0 "${docker_scan[@]}" --project ssc-lab-hardened
 scan docker-never-start 1 "${docker_scan[@]}" --include-stopped --project ssc-lab-never-start
+scan docker-real-world 1 "${docker_scan[@]}" --include-stopped --project ssc-lab-real-world
 
 if [ "$failed" = 0 ]; then
     echo "Success: every scan matched."
