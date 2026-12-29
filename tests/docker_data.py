@@ -14,6 +14,8 @@ def inspect_data(**changes: Any) -> dict[str, Any]:
         "HostConfig": {
             "Privileged": False,
             "NetworkMode": "bridge",
+            "PidMode": "",
+            "SecurityOpt": None,
             "PortBindings": {},
             "CapAdd": None,
             "Memory": 64_000_000,

@@ -20,4 +20,4 @@ def test_each_check_is_documented_with_its_title_and_severity(info: CheckInfo) -
 
 
 def test_check_ids_are_unique() -> None:
-    assert len({info.id for info in CHECKS}) == len(CHECKS) == 15
+    assert len({info.id for info in CHECKS}) == len(CHECKS) == 18

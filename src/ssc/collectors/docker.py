@@ -32,6 +32,7 @@ class Mount:
     kind: str
     source: str
     destination: str
+    read_only: bool
 
 
 @dataclass(frozen=True)
@@ -60,6 +61,8 @@ class Container:
     user: str | None
     privileged: bool | None
     network_mode: str | None
+    pid_mode: str | None
+    security_options: tuple[str, ...] | None
     memory_limit: int | None
     added_capabilities: tuple[str, ...] | None
     mounts: tuple[Mount, ...] | None
@@ -169,6 +172,8 @@ def parse_container(data: dict[str, Any]) -> Container:
         user=_read(data, str, "Config", "User"),
         privileged=_read(data, bool, "HostConfig", "Privileged"),
         network_mode=_read(data, str, "HostConfig", "NetworkMode"),
+        pid_mode=_read(data, str, "HostConfig", "PidMode"),
+        security_options=_strings(data, "HostConfig", "SecurityOpt"),
         memory_limit=_read(data, int, "HostConfig", "Memory"),
         added_capabilities=_strings(data, "HostConfig", "CapAdd"),
         mounts=_mounts(data),
@@ -212,7 +217,12 @@ def _mounts(data: dict[str, Any]) -> tuple[Mount, ...] | None:
     if values is None or not all(isinstance(value, dict) for value in values):
         return None
     return tuple(
-        Mount(*(str(value.get(key, "")) for key in ("Type", "Source", "Destination")))
+        Mount(
+            kind=str(value.get("Type", "")),
+            source=str(value.get("Source", "")),
+            destination=str(value.get("Destination", "")),
+            read_only=value.get("RW") is False,
+        )
         for value in values
     )
 

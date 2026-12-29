@@ -2,7 +2,7 @@
 
 Run one command and get a prioritised, plain-English security report for a Linux and Docker server.
 
-`ssc` looks for 15 risky settings. For each problem it says what is wrong, why it matters and how to fix it. It only reads settings and never changes the system.
+`ssc` looks for 18 risky settings. For each problem it says what is wrong, why it matters and how to fix it. It only reads settings and never changes the system.
 
 **Only scan systems that you own or have permission to check.**
 
@@ -67,6 +67,9 @@ ssc list-checks
 | DKR-006 | Risky Linux capabilities are added | HIGH |
 | DKR-007 | Environment variables seem to hold a plain-text secret | MEDIUM |
 | DKR-008 | No memory limit is set | LOW |
+| DKR-009 | Container shares the process list of the host | HIGH |
+| DKR-010 | Security filters of a container are switched off | MEDIUM |
+| DKR-011 | Sensitive host path is mounted inside a container | HIGH, or MEDIUM if read-only |
 
 The severity levels are this project's own judgement, not an official score. [The check reference](docs/checks.md) explains why each check matters, its exact rule and its known limits.
 
@@ -85,7 +88,7 @@ Collectors read data and make no decisions. Checks decide and read nothing. That
 
 ## Known limits
 
-- `ssc` looks for 15 specific problems. A clean report does not prove that a system is secure, and this is not a CIS Benchmark tool.
+- `ssc` looks for 18 specific problems. A clean report does not prove that a system is secure, and this is not a CIS Benchmark tool.
 - Some findings can be fine for your system, such as a web server that is meant to be public. Read the reason before you change anything.
 - `ssc` does not read firewall rules, so an open port may still be blocked.
 - SSH `Match` blocks can change the rules for some users. `ssc` checks only the general rules.
