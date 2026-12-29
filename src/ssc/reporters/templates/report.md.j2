@@ -1,0 +1,70 @@
+# {{ headline }}
+
+Security report by ssc {{ version }}, {{ created }}. Result: **{{ totals }}**.
+
+{% for error in scan.errors %}
+> **Problem during the scan:** {{ error | safe_text }}
+
+{% endfor %}
+{% for note in scan.notes %}
+> **Note:** {{ note | safe_text }}
+
+{% endfor %}
+{% if problems %}
+| Severity | Findings |
+|---|---|
+{% for severity, count in counts %}
+| {{ severity }} | {{ count }} |
+{% endfor %}
+
+## Fix in this order
+
+{% for problem in problems %}
+{{ loop.index }}. **{{ problem.info.severity }}** {{ problem.info.id }}: {{ problem.info.title }} ({{ problem.results | length }})
+{% endfor %}
+
+## Details
+
+{% for problem in problems %}
+### {{ problem.info.severity }}: {{ problem.info.title }} ({{ problem.info.id }})
+
+**Why it matters:** {{ problem.info.why_it_matters | safe_text }}
+
+**How to fix it:** {{ problem.info.how_to_fix | safe_text }}
+
+**Where it was found:**
+
+{% for result in problem.results %}
+- **{{ result.target | safe_text }}**
+{% for line in result.evidence %}
+  - {{ line | safe_text }}
+{% endfor %}
+{% endfor %}
+
+[Read more]({{ problem.info.reference }})
+
+{% endfor %}
+{% endif %}
+{% if scan.skipped %}
+## Not checked
+
+These checks were skipped. **Skipped does not mean safe.**
+
+{% for result in scan.skipped %}
+- **{{ result.id }}** {{ result.title }}, on {{ result.target | safe_text }}: {{ result.evidence | join(" ") | safe_text }}
+{% endfor %}
+
+{% endif %}
+{% if scan.passed %}
+## Passed
+
+A pass means that this problem was not found.
+
+{% for result in scan.passed %}
+- **{{ result.id }}** {{ result.title }}: not found on {{ result.target | safe_text }}
+{% endfor %}
+
+{% endif %}
+---
+
+The severity levels are this project's own judgement, not an official score. The report covers only the checks listed here, so a clean result does not prove that a system is secure.

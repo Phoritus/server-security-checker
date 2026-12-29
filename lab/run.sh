@@ -3,6 +3,7 @@
 # Needs Docker and uv. Reports are written to reports/.
 #
 #   lab/run.sh          Run everything and clean up
+#   lab/run.sh keep     The same, but leave the lab in place so you can explore it
 #   lab/run.sh clean    Only remove the lab
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -40,7 +41,9 @@ scan() {
 }
 
 mkdir -p reports
-trap clean EXIT
+if [ "${1:-}" != keep ]; then
+    trap clean EXIT
+fi
 echo "Building the lab (the first time takes a few minutes)"
 compose linux up --build --wait >reports/build-linux.log 2>&1 &
 linux=$!

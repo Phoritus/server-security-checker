@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Security report: {{ totals }}</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --page: #ffffff; --panel: #edf3f6; --ink: #16303f; --quiet: #4d6675; --line: #c4d3dc;
+  --link: #0b5c86;
+  --critical: #a3123a; --high: #b04a00; --medium: #7a6200; --low: #2f6b8f;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #132530; --panel: #1c3442; --ink: #e6eff4; --quiet: #a9c0cd; --line: #38566a;
+    --link: #86c9ee;
+    --critical: #ff8fa6; --high: #ffaa66; --medium: #e8cb57; --low: #8cc7ea;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0 auto; max-width: 52rem; padding: 3rem 1.25rem 4rem;
+  background: var(--page); color: var(--ink);
+  font: 1.0625rem/1.55 Seravek, "Gill Sans Nova", Ubuntu, Calibri, "DejaVu Sans", sans-serif;
+  overflow-wrap: anywhere;
+}
+h1 { margin: 0 0 .75rem; max-width: 20ch; font-size: clamp(2rem, 7vw, 3.25rem); line-height: 1.08; text-wrap: balance; }
+h2 { margin: 3.5rem 0 1rem; font-size: 1.6rem; line-height: 1.2; }
+h3 { margin: 0; font-size: 1.25rem; line-height: 1.3; }
+p { margin: 0 0 .75rem; max-width: 68ch; }
+a { color: var(--link); }
+a:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+.quiet { color: var(--quiet); }
+.message { margin: 1rem 0; padding: .75rem 1rem; border: 2px solid var(--line); }
+.CRITICAL { --level: var(--critical); --filled: 4; }
+.HIGH { --level: var(--high); --filled: 3; }
+.MEDIUM { --level: var(--medium); --filled: 2; }
+.LOW { --level: var(--low); --filled: 1; }
+.level { display: inline-flex; align-items: center; gap: .5rem; color: var(--level); font-weight: 700; }
+.level::before {
+  content: ""; flex: none; width: 2.2rem; height: .85rem;
+  background:
+    linear-gradient(90deg, var(--level) calc(var(--filled) * 25%), var(--line) 0);
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 .42rem, transparent 0 .55rem);
+  mask: repeating-linear-gradient(90deg, #000 0 .42rem, transparent 0 .55rem);
+}
+.order { margin: 0; padding: 1.25rem 1.5rem; list-style: none; counter-reset: step; background: var(--panel); }
+.order li { counter-increment: step; display: grid; grid-template-columns: 2rem 8rem 1fr; gap: 0 .5rem; padding: .4rem 0; }
+.order li::before { content: counter(step) "."; font-weight: 700; }
+.problem { padding: 1.75rem 0; border-top: 2px solid var(--line); }
+.problem:first-of-type { border-top: 0; padding-top: 0; }
+.problem .level { margin-bottom: .35rem; }
+dl { margin: 1rem 0; }
+dt { font-weight: 700; }
+dd { margin: 0 0 .9rem; max-width: 68ch; }
+dd ul, .plain { margin: 0; padding-left: 1.2rem; }
+.plain li { margin-bottom: .5rem; }
+footer { margin-top: 3.5rem; padding-top: 1rem; border-top: 2px solid var(--line); color: var(--quiet); }
+@media (max-width: 36rem) {
+  .order { padding: 1rem; }
+  .order li { grid-template-columns: 1.75rem 1fr; }
+  .order li a { grid-column: 2; }
+}
+@media print { body { padding: 0; font-size: 10.5pt; } .problem { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<header>
+<h1>{{ headline }}</h1>
+<p>{{ totals }}{% if problems %} ({% for severity, count in counts if count %}{{ count }} {{ severity | lower }}{{ "" if loop.last else ", " }}{% endfor %}){% endif %}.</p>
+<p class="quiet">Security report by ssc {{ version }}, {{ created }}</p>
+</header>
+<main>
+{% for error in scan.errors %}
+<p class="message"><strong>Problem during the scan:</strong> {{ error | safe_text }}</p>
+{% endfor %}
+{% for note in scan.notes %}
+<p class="message"><strong>Note:</strong> {{ note | safe_text }}</p>
+{% endfor %}
+{% if problems %}
+<h2>Fix in this order</h2>
+<ol class="order">
+{% for problem in problems %}
+<li class="{{ problem.info.severity }}"><span class="level">{{ problem.info.severity | capitalize }}</span> <a href="#problem-{{ loop.index }}">{{ problem.info.title }}{% if problem.results | length > 1 %} ({{ problem.results | length }} places){% endif %}</a></li>
+{% endfor %}
+</ol>
+<h2>What was found</h2>
+{% for problem in problems %}
+<section class="problem {{ problem.info.severity }}" id="problem-{{ loop.index }}">
+<span class="level">{{ problem.info.severity | capitalize }}</span>
+<h3>{{ problem.info.title }}</h3>
+<dl>
+<dt>Why it matters</dt>
+<dd>{{ problem.info.why_it_matters }}</dd>
+<dt>How to fix it</dt>
+<dd>{{ problem.info.how_to_fix }}</dd>
+{% for result in problem.results %}
+<dt>Found on {{ result.target | safe_text }}</dt>
+<dd><ul>
+{% for line in result.evidence %}
+<li>{{ line | safe_text }}</li>
+{% endfor %}
+</ul></dd>
+{% endfor %}
+</dl>
+<p><span class="quiet">Check {{ problem.info.id }}.</span> <a href="{{ problem.info.reference }}">Read more about this setting</a></p>
+</section>
+{% endfor %}
+{% endif %}
+{% if scan.skipped %}
+<h2>Not checked</h2>
+<p>These checks were skipped. <strong>Skipped does not mean safe.</strong></p>
+<ul class="plain">
+{% for result in scan.skipped %}
+<li>{{ result.title }}, on {{ result.target | safe_text }} <span class="quiet">({{ result.id }})</span><br>{{ result.evidence | join(" ") | safe_text }}</li>
+{% endfor %}
+</ul>
+{% endif %}
+{% if scan.passed %}
+<h2>Passed</h2>
+<p>A pass means that this problem was not found.</p>
+<ul class="plain">
+{% for result in scan.passed %}
+<li>{{ result.title }}: not found on {{ result.target | safe_text }} <span class="quiet">({{ result.id }})</span></li>
+{% endfor %}
+</ul>
+{% endif %}
+</main>
+<footer>
+<p>The severity levels are this project's own judgement, not an official score. The report covers only the checks listed here, so a clean result does not prove that a system is secure.</p>
+</footer>
+</body>
+</html>
