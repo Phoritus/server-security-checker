@@ -13,20 +13,28 @@ from ssc.checks.container_access import (
     check_privileged,
     check_root_user,
 )
+from ssc.checks.container_exposure import (
+    check_memory_limit,
+    check_published_ports,
+    check_secret_variables,
+)
 from ssc.collectors.docker import Container
 from ssc.models import Result, Severity, Status
 
-ACCESS_CHECKS: list[tuple[str, Severity, Callable[[Container], Result]]] = [
+CHECKS: list[tuple[str, Severity, Callable[[Container], Result]]] = [
     ("DKR-001", Severity.MEDIUM, check_root_user),
     ("DKR-002", Severity.CRITICAL, check_privileged),
     ("DKR-003", Severity.CRITICAL, check_docker_socket),
     ("DKR-004", Severity.MEDIUM, check_host_network),
+    ("DKR-005", Severity.MEDIUM, check_published_ports),
     ("DKR-006", Severity.HIGH, check_capabilities),
+    ("DKR-007", Severity.MEDIUM, check_secret_variables),
+    ("DKR-008", Severity.LOW, check_memory_limit),
 ]
 
 
-@pytest.mark.parametrize(("check_id", "severity", "check"), ACCESS_CHECKS)
-def test_access_check_basics(
+@pytest.mark.parametrize(("check_id", "severity", "check"), CHECKS)
+def test_a_safe_container_passes_and_an_unknown_one_is_skipped(
     check_id: str, severity: Severity, check: Callable[[Container], Result]
 ) -> None:
     safe = check(container())
@@ -99,3 +107,69 @@ def test_other_capabilities_are_shown_but_pass() -> None:
     result = check_capabilities(container(CapAdd=["CAP_CHOWN"]))
     assert result.status is Status.PASS
     assert "CHOWN" in " ".join(result.evidence)
+
+
+def publish(address: str) -> dict[str, list[dict[str, str]]]:
+    return {"80/tcp": [{"HostIp": address, "HostPort": "8080"}]}
+
+
+@pytest.mark.parametrize("address", ["", "0.0.0.0", "::"])
+def test_a_port_on_every_interface_fails(address: str) -> None:
+    result = check_published_ports(container(PortBindings=publish(address)))
+    assert result.status is Status.FAIL
+    assert "8080" in result.evidence[0]
+
+
+def test_an_active_port_that_was_not_configured_fails() -> None:
+    assert check_published_ports(container(Ports=publish("0.0.0.0"))).status is Status.FAIL
+
+
+@pytest.mark.parametrize("address", ["127.0.0.1", "::1", "192.168.1.5"])
+def test_a_port_on_one_address_is_shown_but_passes(address: str) -> None:
+    result = check_published_ports(container(PortBindings=publish(address)))
+    assert result.status is Status.PASS
+    assert address in " ".join(result.evidence)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "DB_PASSWORD",
+        "db_password",
+        "PGPASSWD",
+        "CLIENT_SECRET",
+        "API_KEY",
+        "MYAPIKEY",
+        "AWS_SECRET_ACCESS_KEY",
+        "PRIVATE_KEY",
+        "GOOGLE_CREDENTIALS",
+        "HF_TOKEN",
+        "TOKEN",
+        "GITHUB_TOKEN_READ",
+    ],
+)
+def test_names_that_suggest_a_secret_fail(name: str) -> None:
+    result = check_secret_variables(container(Env=[f"{name}=hunter2"]))
+    assert result.status is Status.FAIL
+    assert name in " ".join(result.evidence)
+    assert "hunter2" not in result.model_dump_json()
+
+
+@pytest.mark.parametrize(
+    "variable",
+    [
+        "MAX_TOKENS=5",
+        "TOKENIZERS_PARALLELISM=false",
+        "DB_PASSWORD_FILE=/run/secrets/db",
+        "db_password_file=/run/secrets/db",
+        "DB_PASSWORD=",
+        "DB_PASSWORD",
+        "PATH=/bin",
+    ],
+)
+def test_other_variables_pass(variable: str) -> None:
+    assert check_secret_variables(container(Env=[variable])).status is Status.PASS
+
+
+def test_no_memory_limit_fails() -> None:
+    assert check_memory_limit(container(Memory=0)).status is Status.FAIL
