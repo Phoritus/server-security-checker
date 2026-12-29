@@ -208,7 +208,7 @@ DKR-007 matches variable names in any letter case.
 - `TOKEN` must be a whole word between underscores. `HF_TOKEN` fails, but `MAX_TOKENS` and `TOKENIZERS_PARALLELISM` do not. Test these names.
 - Ignore empty values and names ending in `_FILE`.
 - The collector keeps only the name and whether a value exists.
-- Known limit: passwords inside values such as `DATABASE_URL` are missed.
+- Since version 1.1.0, a password inside an address such as `DATABASE_URL` is also found. `docs/checks.md` has the current rules.
 
 ## 6. Lab
 

@@ -149,15 +149,16 @@ FOLDER_ABOVE_SOCKET = re.compile(r"/|/var|(/var)?/run(/user(/\d+)?)?")
 SECRET_PATH = re.compile(
     r"/|/etc|/root|/home(/[^/]+)?|/proc|/var|/var/lib"
     r"|/var/lib/docker(/containers)?"
-    r"|/etc/g?shadow-?|/etc/ssh"
+    r"|/etc/g?shadow-?|/etc/ssh|/etc/ssl/private(/.*)?"
     r"|(/root|/home/[^/]+)/\.(ssh|aws|kube|docker|gnupg)(/.*)?"
     r"|(/var)?/run/(containerd(/containerd\.sock)?|crio(/crio\.sock)?|podman(/podman\.sock)?)"
+    r"|(/var)?/run/user/\d+/podman(/podman\.sock)?"
 )
 # Host paths that decide what the host runs. Only a writable mount is a problem.
 CONTROL_PATH = re.compile(
-    r"/(boot|dev|usr|bin|sbin|lib|lib32|lib64)"
-    r"|/sys(/fs/cgroup)?"
-    r"|/usr/(local/)?(s?bin|lib)|(/usr)?/lib/modules(/.*)?"
+    r"/dev|/usr|(/boot|/sys|/proc/sys)(/.*)?"
+    r"|(/usr(/local)?)?/(s?bin|lib|lib32|lib64)"
+    r"|(/usr(/local)?)?/s?bin/.*|(/usr)?/lib/modules(/.*)?"
     r"|/etc/(cron[^/]*|sudoers(\.d)?|systemd|pam\.d|profile\.d|passwd|ld\.so\.preload)(/.*)?"
     r"|/var/spool/cron(/.*)?"
 )

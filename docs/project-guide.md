@@ -134,7 +134,8 @@ Every part was added in its own pull request, which explains the reason, the cha
 | 11 | Two fixes after the first tests with real setup files |
 | 12 | DKR-009 to DKR-011, and ten real setups in the lab |
 | 13 | LNX-008 and LNX-009, and a lab with real vulnerable images |
-| 14 | The real-world test report and version 1.1.0 |
+| 14 | The real-world test report |
+| 15 | Fixes after an automatic code review, and version 1.1.0 |
 
 ## Questions to practise
 
@@ -160,6 +161,9 @@ Its answers were compared with a separate script on 834 public setups, and with 
 
 **Docker's setting says `tcp://:2375`. Is it open to the network?**
 No. Without an address, Docker listens only on `127.0.0.1`. That is why LNX-009 also looks at the ports that are really open.
+
+**What did a second reviewer find?**
+An automatic reviewer found two ways in which an open Docker API could look safe, because `ssc` read Docker's options in the wrong order or from the wrong file. A tool can pass all its own tests and still be wrong, so another pair of eyes helps.
 
 **What can this tool not tell you?**
 Whether the system is secure. It checks 20 settings and does not look at firewalls, software updates or application bugs.

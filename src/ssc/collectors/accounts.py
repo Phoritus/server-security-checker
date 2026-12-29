@@ -65,9 +65,10 @@ def collect_empty_passwords(
             continue
         accounts += 1
         if not parts[1]:
-            empty[parts[0]] = int(parts[2])
+            empty[parts[0]] = min(int(parts[2]), empty.get(parts[0], int(parts[2])))
         elif parts[1] == "x":  # The password is in the shadow file
-            in_shadow[parts[0]] = int(parts[2])
+            # The same name can be used twice. Keep the more powerful one.
+            in_shadow[parts[0]] = min(int(parts[2]), in_shadow.get(parts[0], int(parts[2])))
     if broken:
         incomplete.append(f"{broken} line(s) of {passwd} could not be understood")
 
@@ -76,14 +77,18 @@ def collect_empty_passwords(
             lines = shadow.read_text(encoding="utf-8", errors="replace").splitlines()
         except OSError as error:
             incomplete.append(f"{shadow} could not be read ({error.strerror})")
-            lines = []
+            return EmptyPasswords(tuple(empty.items()), accounts, tuple(incomplete))
         broken = 0
+        missing = set(in_shadow)
         for line in lines:
             name, separator, rest = line.partition(":")
+            missing.discard(name)
             if separator and rest.startswith(":") and name in in_shadow:
-                empty[name] = in_shadow[name]
+                empty[name] = min(in_shadow[name], empty.get(name, in_shadow[name]))
             elif line.strip() and ":" not in rest:
                 broken += 1
         if broken:
             incomplete.append(f"{broken} line(s) of {shadow} could not be understood")
+        if missing:
+            incomplete.append(f"{len(missing)} account(s) are missing from {shadow}")
     return EmptyPasswords(tuple(empty.items()), accounts, tuple(incomplete))

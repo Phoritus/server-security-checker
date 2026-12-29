@@ -1,8 +1,9 @@
 """Read how the Docker daemon on this system offers its API to the network."""
 
 import json
+import pwd
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -10,6 +11,7 @@ from ssc.collectors.network import Port
 
 HOST_OPTION = re.compile(r"-D?H=?(.*)|--host(?:=(.*))?")
 TRUE = {"1", "t", "true"}
+HIDDEN = "the programs of other users are hidden"
 
 
 @dataclass(frozen=True)
@@ -24,61 +26,83 @@ class DockerApi:
     incomplete: tuple[str, ...]
 
 
+def default_config(user: int) -> Path:
+    """The configuration file of a daemon that runs as this user ID."""
+    if user == 0:
+        return Path("/etc/docker/daemon.json")
+    return Path(pwd.getpwuid(user).pw_dir, ".config/docker/daemon.json")
+
+
 def collect_docker_api(
-    proc: Path = Path("/proc"), config: Path = Path("/etc/docker/daemon.json")
+    proc: Path = Path("/proc"), config_for: Callable[[int], Path] = default_config
 ) -> DockerApi:
     ports: set[Port] = set()
     incomplete: dict[str, None] = {}  # Keeps the order and drops duplicates
-    # Program 1 always runs. If it cannot be seen, others may be hidden too.
-    numbers = {"1", *(folder.name for folder in proc.iterdir() if folder.name.isdecimal())}
+    try:
+        numbers = [folder.name for folder in proc.iterdir() if folder.name.isdecimal()]
+    except OSError as error:
+        return DockerApi(frozenset(), (f"{proc} could not be read ({error.strerror})",))
+    if "1" not in numbers:  # Program 1 always runs. If it is hidden, others may be too.
+        incomplete[HIDDEN] = None
     for number in numbers:
         try:
             command = (proc / number / "cmdline").read_bytes()
         except (FileNotFoundError, ProcessLookupError):
-            if number == "1":
-                incomplete["the programs of other users are hidden"] = None
             continue  # The program has ended
         except OSError:
-            incomplete["the programs of other users are hidden"] = None
+            incomplete[HIDDEN] = None
             continue
         name, *args = command.decode(errors="replace").removesuffix("\0").split("\0")
         if name.rpartition("/")[2] != "dockerd":
             continue
-        path = Path(_option(args, "--config-file") or config)
         try:
-            ports |= _unprotected_ports(args, _read_config(path))
-        except (OSError, ValueError) as error:
+            config = _read_config(proc / number, args, config_for)
+        except (OSError, ValueError, KeyError) as error:
             # Name only the error type: its message could contain part of the file.
-            incomplete[f"{path} could not be read ({type(error).__name__})"] = None
-            ports |= _unprotected_ports(args, {})
-    return DockerApi(frozenset(ports), tuple(incomplete))
+            reason = f"the settings of a Docker daemon could not be read ({type(error).__name__})"
+            incomplete[reason] = None
+            continue  # The settings may protect the port, so nothing is known about it
+        ports |= _unprotected_ports(args, config)
+    if any(port.number == 0 for port in ports):
+        incomplete["a Docker daemon chose its port by itself"] = None
+    return DockerApi(frozenset(port for port in ports if port.number), tuple(incomplete))
 
 
-def _read_config(path: Path) -> dict[str, object]:
-    try:
-        config = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return {}
+def _read_config(
+    process: Path, args: Sequence[str], config_for: Callable[[int], Path]
+) -> dict[str, object]:
+    if named := _option(args, "config-file"):
+        # A relative path starts at the folder of the daemon, not at the folder of ssc
+        text = (process / "cwd" / named).read_text(encoding="utf-8")
+    else:
+        try:
+            text = config_for(process.stat().st_uid).read_text(encoding="utf-8")
+        except FileNotFoundError:  # The default file does not have to exist
+            return {}
+    config = json.loads(text)
     if not isinstance(config, dict) or not isinstance(config.get("hosts", []), list):
         raise ValueError
     return config
 
 
 def _option(args: Sequence[str], name: str) -> str | None:
+    """The value of an option. Like Docker, use the last one if it is given twice."""
+    value = None
     for i, arg in enumerate(args):
-        if arg.startswith(f"{name}="):
-            return arg.partition("=")[2]
-        if arg == name:
-            return args[i + 1] if i + 1 < len(args) else None
-    return None
+        if arg.startswith(f"--{name}="):
+            value = arg.partition("=")[2]
+        elif arg == f"--{name}" and i + 1 < len(args):
+            value = args[i + 1]
+    return value
 
 
 def _is_on(args: Sequence[str], config: dict[str, object], name: str) -> bool:
+    is_on = config.get(name) is True
     for arg in args:
-        option, _, value = arg.partition("=")
+        option, separator, value = arg.partition("=")
         if option == f"--{name}":
-            return value.lower() in TRUE or option == arg
-    return config.get(name) is True
+            is_on = not separator or value.lower() in TRUE
+    return is_on
 
 
 def _unprotected_ports(args: Sequence[str], config: dict[str, object]) -> set[Port]:
