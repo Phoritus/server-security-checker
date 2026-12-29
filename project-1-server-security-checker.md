@@ -4,7 +4,7 @@ You are helping me build this project in Claude Code. This file is the full brie
 
 ## 1. Current state
 
-- Nothing is built. Start from an empty repository.
+- Finished: M1 to M5, released as 1.0.0. See `docs/project-guide.md`.
 - The repository lives in WSL Ubuntu at `~/code/server-security-checker`, never under `/mnt/c`, so Linux file permissions behave normally.
 - Target: the minimum version (M1 to M3, a README and one real sample report). M4 and M5 are extras. No confirmed deadline, but the job says "starting now", so keep the scope small.
 - Terms are defined in `GLOSSARY.md`. Use them exactly.
@@ -290,7 +290,7 @@ GitHub Actions, README, `docs/checks.md`, a real sample report and a v1.0.0 tag.
 The job application asks which parts I did myself, so I must understand and own this code.
 
 - Before each milestone, give a short plan and explain any new security idea in plain English.
-- Leave the core logic of LNX-001, LNX-007 and DKR-001 for me to write. Give me the function signature, failing tests and hints, then review my attempt.
+- Changed on 2026-12-29: I asked Claude to write all remaining code, including LNX-007, DKR-001 and the rest of LNX-001. I had first planned to write those three myself.
 - After each check, ask me one interview-style question about it.
 - Record important decisions only, one short file each, in `docs/adr/`. Give each a "Decided by" line that is honest about which were Claude's suggestions that I accepted.
 - Make small commits with clear messages. Ask before pushing, publishing or adding a large dependency.
