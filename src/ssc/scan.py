@@ -1,12 +1,24 @@
 """Collect data, run the checks and gather their Results."""
 
 import os
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from ssc.checks.accounts import LNX_004, check_extra_root_accounts
 from ssc.checks.base import CheckInfo
+from ssc.checks.container_access import (
+    DKR_001,
+    DKR_002,
+    DKR_003,
+    DKR_004,
+    DKR_006,
+    check_capabilities,
+    check_docker_socket,
+    check_host_network,
+    check_privileged,
+    check_root_user,
+)
 from ssc.checks.files import LNX_005, LNX_006, check_shadow_permissions, check_world_writable
 from ssc.checks.network import LNX_007, check_exposed_services
 from ssc.checks.ssh import (
@@ -19,6 +31,7 @@ from ssc.checks.ssh import (
 )
 from ssc.collectors.accounts import Accounts, collect_accounts
 from ssc.collectors.base import Unavailable
+from ssc.collectors.docker import Container, DockerError, collect_containers, find_docker
 from ssc.collectors.files import (
     FilePermissions,
     WritableSearch,
@@ -41,12 +54,12 @@ class HostData:
 
 
 @dataclass(frozen=True)
-class HostCheck:
+class Check[Data]:
     info: CheckInfo
-    run: Callable[[HostData], Result]
+    run: Callable[[Data], Result]
 
 
-def run_host_checks(checks: Sequence[HostCheck], data: HostData) -> ScanResult:
+def run_checks[Data](checks: Sequence[Check[Data]], data: Data, target: str) -> ScanResult:
     """Run every check. One that crashes is skipped, so it cannot stop the others."""
     results: list[Result] = []
     errors: list[str] = []
@@ -57,18 +70,36 @@ def run_host_checks(checks: Sequence[HostCheck], data: HostData) -> ScanResult:
             # Name only the error type: its message could contain scanned data.
             message = f"{check.info.id} stopped with an internal error ({type(error).__name__})."
             errors.append(message)
-            results.append(check.info.result(Status.SKIPPED, "host", message))
+            results.append(check.info.result(Status.SKIPPED, target, message))
     return ScanResult(results=tuple(results), errors=tuple(errors))
 
 
-HOST_CHECKS = (
-    HostCheck(LNX_001, lambda data: check_root_login(data.ssh)),
-    HostCheck(LNX_002, lambda data: check_password_login(data.ssh)),
-    HostCheck(LNX_003, lambda data: check_empty_passwords(data.ssh)),
-    HostCheck(LNX_004, lambda data: check_extra_root_accounts(data.accounts)),
-    HostCheck(LNX_005, lambda data: check_shadow_permissions(data.shadow)),
-    HostCheck(LNX_006, lambda data: check_world_writable(data.etc)),
-    HostCheck(LNX_007, lambda data: check_exposed_services(data.listeners, data.allowed_ports)),
+def combine(scans: Iterable[ScanResult]) -> ScanResult:
+    scans = tuple(scans)
+    return ScanResult(
+        results=tuple(result for scan in scans for result in scan.results),
+        errors=tuple(error for scan in scans for error in scan.errors),
+        notes=tuple(note for scan in scans for note in scan.notes),
+    )
+
+
+HOST_CHECKS: tuple[Check[HostData], ...] = (
+    Check(LNX_001, lambda data: check_root_login(data.ssh)),
+    Check(LNX_002, lambda data: check_password_login(data.ssh)),
+    Check(LNX_003, lambda data: check_empty_passwords(data.ssh)),
+    Check(LNX_004, lambda data: check_extra_root_accounts(data.accounts)),
+    Check(LNX_005, lambda data: check_shadow_permissions(data.shadow)),
+    Check(LNX_006, lambda data: check_world_writable(data.etc)),
+    Check(LNX_007, lambda data: check_exposed_services(data.listeners, data.allowed_ports)),
+)
+
+
+DOCKER_CHECKS: tuple[Check[Container], ...] = (
+    Check(DKR_001, check_root_user),
+    Check(DKR_002, check_privileged),
+    Check(DKR_003, check_docker_socket),
+    Check(DKR_004, check_host_network),
+    Check(DKR_006, check_capabilities),
 )
 
 
@@ -81,4 +112,13 @@ def scan_host(allowed_ports: frozenset[Port]) -> ScanResult:
         listeners=collect_listeners(),
         allowed_ports=allowed_ports,
     )
-    return run_host_checks(HOST_CHECKS, data)
+    return run_checks(HOST_CHECKS, data, "host")
+
+
+def scan_docker(include_stopped: bool, projects: Sequence[str]) -> ScanResult:
+    try:
+        found = collect_containers(find_docker(), include_stopped, projects)
+    except DockerError as error:
+        return ScanResult(results=(), errors=(str(error),))
+    scans = [run_checks(DOCKER_CHECKS, item, item.target) for item in found.containers]
+    return combine([*scans, ScanResult(results=(), errors=found.errors, notes=found.notes)])

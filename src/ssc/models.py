@@ -46,12 +46,13 @@ class Result(BaseModel):
 
 
 class ScanResult(BaseModel):
-    """Every Result from one run, plus any errors in the tool itself."""
+    """Every Result from one run, any errors in the tool itself, and notes for the reader."""
 
     model_config = ConfigDict(frozen=True)
 
     results: tuple[Result, ...]
     errors: tuple[str, ...] = ()
+    notes: tuple[str, ...] = ()
 
     @property
     def findings(self) -> tuple[Result, ...]:

@@ -1,0 +1,26 @@
+# The same app as compose.vulnerable.yaml with its problems corrected.
+name: ssc-lab-hardened
+
+services:
+  app:
+    image: busybox:1.37
+    command: ["httpd", "-f", "-p", "8080"]
+    init: true
+    user: "1000:1000"
+    mem_limit: 64m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      # The variable holds the place of the password, not the password
+      APP_PASSWORD_FILE: /run/app-password
+    configs:
+      - source: app-password
+        target: /run/app-password
+
+configs:
+  app-password:
+    content: fake-password-for-the-lab-only
+
+networks:
+  default:
+    internal: true

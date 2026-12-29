@@ -9,8 +9,9 @@ def render_summary(scan: ScanResult) -> str:
         f"{count} finding{'' if count == 1 else 's'}, "
         f"{len(scan.passed)} passed, {len(scan.skipped)} skipped"
     ]
-    lines += [f"  FAIL {r.severity} {r.id} {r.title}" for r in scan.findings]
-    lines += [f"  SKIPPED {r.id}: {' '.join(r.evidence)}" for r in scan.skipped]
+    lines += [f"  FAIL {r.severity} {r.id} {r.target}: {r.title}" for r in scan.findings]
+    lines += [f"  SKIPPED {r.id} {r.target}: {' '.join(r.evidence)}" for r in scan.skipped]
+    lines += [f"  NOTE {note}" for note in scan.notes]
     lines += [f"  ERROR {error}" for error in scan.errors]
     return "\n".join(_printable(line) for line in lines)
 
