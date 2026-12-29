@@ -1,0 +1,38 @@
+# The Linux lab: a vulnerable and a hardened container that each stand in for a server.
+#
+#   docker compose -f lab/compose.linux.yaml up --build --wait
+#   docker compose -f lab/compose.linux.yaml exec vulnerable ssc scan --host
+#   docker compose -f lab/compose.linux.yaml exec hardened ssc scan --host
+#   docker compose -f lab/compose.linux.yaml down --rmi local
+#
+# The containers run as root because they stand in for whole servers.
+# No ports are published, and the network has no route out. Keep it that way.
+name: ssc-lab-linux
+
+x-server: &server
+  init: true
+  healthcheck:
+    test: ["CMD", "/usr/sbin/sshd", "-t"]
+    interval: 2s
+    retries: 10
+
+services:
+  vulnerable:
+    <<: *server
+    build:
+      context: ..
+      dockerfile: lab/Dockerfile.linux
+      args:
+        VARIANT: vulnerable
+
+  hardened:
+    <<: *server
+    build:
+      context: ..
+      dockerfile: lab/Dockerfile.linux
+      args:
+        VARIANT: hardened
+
+networks:
+  default:
+    internal: true

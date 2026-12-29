@@ -1,0 +1,2 @@
+# Lab files run on Linux, so keep Linux line endings on Windows too.
+lab/** text eol=lf
