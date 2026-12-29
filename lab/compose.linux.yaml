@@ -1,8 +1,9 @@
 # The Linux lab: a vulnerable and a hardened container that each stand in for a server.
+# lab/run.sh builds it, scans it and removes it. To explore it by hand:
 #
 #   docker compose -f lab/compose.linux.yaml up --build --wait
-#   docker compose -f lab/compose.linux.yaml exec vulnerable ssc scan --host
-#   docker compose -f lab/compose.linux.yaml exec hardened ssc scan --host
+#   docker compose -f lab/compose.linux.yaml exec vulnerable ssc scan --host --allow-port 22/tcp
+#   docker compose -f lab/compose.linux.yaml exec hardened ssc scan --host --allow-port 22/tcp
 #   docker compose -f lab/compose.linux.yaml down --rmi local
 #
 # The containers run as root because they stand in for whole servers.
@@ -12,7 +13,7 @@ name: ssc-lab-linux
 x-server: &server
   init: true
   healthcheck:
-    test: ["CMD", "/usr/sbin/sshd", "-t"]
+    test: ["CMD", "python3", "-c", "import socket; [socket.create_connection(('127.0.0.1', port), 1) for port in (22, 8080)]"]
     interval: 2s
     retries: 10
 
@@ -24,6 +25,8 @@ services:
       dockerfile: lab/Dockerfile.linux
       args:
         VARIANT: vulnerable
+    environment:
+      WEB_ADDRESS: 0.0.0.0  # Deliberately exposed on every interface
 
   hardened:
     <<: *server
@@ -32,6 +35,8 @@ services:
       dockerfile: lab/Dockerfile.linux
       args:
         VARIANT: hardened
+    environment:
+      WEB_ADDRESS: 127.0.0.1
 
 networks:
   default:

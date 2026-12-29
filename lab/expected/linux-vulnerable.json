@@ -1,0 +1,9 @@
+[
+  {"id": "LNX-001", "target": "host", "status": "FAIL", "severity": "HIGH"},
+  {"id": "LNX-002", "target": "host", "status": "FAIL", "severity": "MEDIUM"},
+  {"id": "LNX-003", "target": "host", "status": "FAIL", "severity": "HIGH"},
+  {"id": "LNX-004", "target": "host", "status": "FAIL", "severity": "CRITICAL"},
+  {"id": "LNX-005", "target": "host", "status": "FAIL", "severity": "HIGH"},
+  {"id": "LNX-006", "target": "host", "status": "FAIL", "severity": "HIGH"},
+  {"id": "LNX-007", "target": "host", "status": "FAIL", "severity": "MEDIUM"}
+]

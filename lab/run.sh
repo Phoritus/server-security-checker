@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Build the lab, scan it, compare the results with lab/expected/, then remove the lab.
+# Needs Docker and uv. Reports are written to reports/.
+#
+#   lab/run.sh          Run everything and clean up
+#   lab/run.sh clean    Only remove the lab
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+compose() { docker compose -f "lab/compose.$1.yaml" "${@:2}" </dev/null; }
+
+clean() {
+    compose linux down --rmi local --timeout 1 >/dev/null 2>&1 || true
+}
+
+if [ "${1:-}" = clean ]; then
+    clean
+    echo "The lab was removed."
+    exit
+fi
+
+failed=0
+
+# scan NAME EXPECTED_EXIT_CODE COMMAND...
+scan() {
+    local name=$1 want=$2 got=0
+    shift 2
+    echo "Scanning $name"
+    "$@" >"reports/$name.json" 2>"reports/$name.log" || got=$?
+    if [ "$got" != "$want" ]; then
+        echo "  DIFFERENT exit code: expected $want, got $got. The scan said:"
+        sed 's/^/    /' "reports/$name.log"
+        failed=1
+    fi
+    uv run --quiet python lab/compare.py "lab/expected/$name.json" "reports/$name.json" || failed=1
+}
+
+mkdir -p reports
+trap clean EXIT
+echo "Building the lab (the first time takes a few minutes)"
+compose linux up --build --wait >reports/build.log 2>&1 || {
+    echo "The lab did not start. The end of reports/build.log:"
+    tail -20 reports/build.log
+    exit 1
+}
+
+host_scan=(ssc scan --host --allow-port 22/tcp)
+scan linux-vulnerable 1 compose linux exec -T vulnerable "${host_scan[@]}"
+scan linux-hardened 0 compose linux exec -T hardened "${host_scan[@]}"
+
+if [ "$failed" = 0 ]; then
+    echo "Success: every scan matched."
+else
+    echo "Some scans did not match. See the lines marked DIFFERENT."
+fi
+exit "$failed"
