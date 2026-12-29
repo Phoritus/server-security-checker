@@ -1,23 +1,25 @@
-# Start with the critical finding
+# Start with the 2 critical findings
 
-Security report by ssc 1.0.0, 2026-12-29 03:41 UTC. Result: **7 findings, 0 passed, 0 skipped**.
+Security report by ssc 1.1.0, 2026-12-29 04:51 UTC. Result: **9 findings, 0 passed, 0 skipped**.
 
 | Severity | Findings |
 |---|---|
-| CRITICAL | 1 |
-| HIGH | 4 |
+| CRITICAL | 2 |
+| HIGH | 5 |
 | MEDIUM | 2 |
 | LOW | 0 |
 
 ## Fix in this order
 
 1. **CRITICAL** LNX-004: An account other than root has UID 0 (1)
-2. **HIGH** LNX-001: SSH allows direct root login (1)
-3. **HIGH** LNX-003: SSH allows empty passwords (1)
-4. **HIGH** LNX-005: /etc/shadow permissions are too open (1)
-5. **HIGH** LNX-006: World-writable files exist in /etc (1)
-6. **MEDIUM** LNX-002: SSH allows password authentication (1)
-7. **MEDIUM** LNX-007: Services listen on all network interfaces (1)
+2. **CRITICAL** LNX-009: Docker API accepts anyone from the network (1)
+3. **HIGH** LNX-001: SSH allows direct root login (1)
+4. **HIGH** LNX-003: SSH allows empty passwords (1)
+5. **HIGH** LNX-005: /etc/shadow permissions are too open (1)
+6. **HIGH** LNX-006: World-writable files exist in /etc (1)
+7. **HIGH** LNX-008: An account has an empty password (1)
+8. **MEDIUM** LNX-002: SSH allows password authentication (1)
+9. **MEDIUM** LNX-007: Services listen on all network interfaces (1)
 
 ## Details
 
@@ -33,6 +35,19 @@ Security report by ssc 1.0.0, 2026-12-29 03:41 UTC. Result: **7 findings, 0 pass
   - Account with UID 0: backdoor
 
 [Read more](https://man7.org/linux/man-pages/man5/passwd.5.html)
+
+### CRITICAL: Docker API accepts anyone from the network (LNX-009)
+
+**Why it matters:** Whoever can use the Docker API can start a container with full access to this system. Attackers search the internet for open Docker ports and take over servers this way.
+
+**How to fix it:** Remove the 'tcp://' address from the '-H' option of dockerd or from 'hosts' in /etc/docker/daemon.json, then restart Docker. To manage Docker from another computer, use 'docker context' with SSH, or require certificates with '--tlsverify'.
+
+**Where it was found:**
+
+- **host**
+  - The Docker API can be reached on 2375/tcp and does not ask who is calling.
+
+[Read more](https://docs.docker.com/engine/security/protect-access/)
 
 ### HIGH: SSH allows direct root login (LNX-001)
 
@@ -88,6 +103,19 @@ Security report by ssc 1.0.0, 2026-12-29 03:41 UTC. Result: **7 findings, 0 pass
 
 [Read more](https://man7.org/linux/man-pages/man1/chmod.1.html)
 
+### HIGH: An account has an empty password (LNX-008)
+
+**Why it matters:** Anyone who knows the name of the account may be able to become that user without a password. If the account is root, that gives full control of the system.
+
+**How to fix it:** Lock the account with 'sudo passwd -l NAME', or give it a password with 'sudo passwd NAME'. In a container image, use a newer version of the base image.
+
+**Where it was found:**
+
+- **host**
+  - Account with an empty password: guest
+
+[Read more](https://man7.org/linux/man-pages/man5/shadow.5.html)
+
 ### MEDIUM: SSH allows password authentication (LNX-002)
 
 **Why it matters:** Attackers try huge lists of common and leaked passwords against SSH servers. A key cannot be guessed that way.
@@ -112,8 +140,7 @@ Security report by ssc 1.0.0, 2026-12-29 03:41 UTC. Result: **7 findings, 0 pass
 **Where it was found:**
 
 - **host**
-  - Listening on all interfaces: 8080/tcp
-  - Listening on all interfaces, allowed: 22/tcp
+  - Listening on all interfaces: 22/tcp, 2375/tcp, 8080/tcp
 
 [Read more](https://man7.org/linux/man-pages/man8/ss.8.html)
 

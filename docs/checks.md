@@ -102,8 +102,8 @@ For LNX-001 to LNX-003, `ssc` asks the SSH server for its real settings with `ss
 ### DKR-007: Environment variables seem to hold a plain-text secret (MEDIUM)
 
 - **Why it matters:** variables are easy to read with `docker inspect`, and often end up in logs.
-- **Fails:** a variable with a value has a name that contains `PASSWORD`, `PASSWD`, `SECRET`, `API_KEY`, `APIKEY`, `ACCESS_KEY`, `PRIVATE_KEY`, `ENCRYPTION_KEY` or `CREDENTIAL`, or has the whole word `TOKEN`, `PASS` or `PWD`. An address that contains a password, such as `postgres://user:password@host`, also fails, whatever the name is. Names that end in `_FILE` are ignored.
-- **Limits:** a secret with an unusual name, such as `NEO4J_AUTH`, is missed. A harmless name such as `ALLOW_EMPTY_PASSWORD` is reported.
+- **Fails:** a variable with a value has a name that contains `PASSWORD`, `PASSWD`, `SECRET`, `API_KEY`, `APIKEY`, `ACCESS_KEY`, `PRIVATE_KEY`, `ENCRYPTION_KEY`, `PRESHARED_KEY`, `APP_KEY` or `CREDENTIAL`, or has the whole word `TOKEN`, `PASS`, `PWD` or `PW`. An address that contains a password, such as `postgres://user:password@host`, also fails, whatever the name is. Names that end in `_FILE` and values such as `yes` and `false` are ignored.
+- **Limits:** a secret with an unusual name, such as `NEO4J_AUTH`, is missed. A harmless setting such as `SECRET_PORT` is reported. [The real-world tests](real-world-tests.md) show how often this happens.
 
 ### DKR-008: No memory limit is set (LOW)
 

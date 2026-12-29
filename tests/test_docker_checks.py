@@ -156,6 +156,9 @@ def test_a_port_on_one_address_is_shown_but_passes(address: str) -> None:
         "DATABASE_PASS",
         "ORACLE_PWD",
         "CB_ENCRYPTION_KEY",
+        "TV_PW",
+        "APP_KEY",
+        "WIREGUARD_PRESHARED_KEY",
     ],
 )
 def test_names_that_suggest_a_secret_fail(name: str) -> None:

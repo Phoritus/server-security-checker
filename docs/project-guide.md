@@ -39,7 +39,7 @@ This is what happens for LNX-001, the check that you started:
 2. `checks/ssh.py` looks at the value. `yes` means that root can log in, so the answer is `FAIL`.
 3. The report shows a HIGH finding, with the reason and the fix.
 
-If you understand these three steps, you understand the other 14 checks too. Only the setting and the rule are different.
+If you understand these three steps, you understand the other 19 checks too. Only the setting and the rule are different.
 
 ## Where everything is
 
@@ -90,7 +90,7 @@ If you understand these three steps, you understand the other 14 checks too. Onl
 
 **Secrets never enter the report.** Docker's output contains real passwords. `ssc` keeps the variable's name and throws the value away at once.
 
-**The most dangerous examples never run.** The lab creates five risky containers but never starts them. Docker still reports their settings, so `ssc` can check them safely.
+**The most dangerous examples never run.** The lab creates 18 risky containers but never starts them. Docker still reports their settings, so `ssc` can check them safely.
 
 ## See it yourself
 
@@ -104,6 +104,16 @@ lab/run.sh clean
 The first command builds the practice servers and leaves them in place. The next two scan the bad server and the good one. The last command removes the lab. Compare the two answers, then open `lab/vulnerable/` and `lab/hardened/` to see which settings are different.
 
 On Windows, turn on your Ubuntu system in Docker Desktop first, under **Settings > Resources > WSL integration**.
+
+## Does it work in the real world?
+
+At first `ssc` was tested only with problems that were planted for it. That is like an exam where you wrote the questions yourself. So version 1.1.0 was tested with material from outside:
+
+- **834 real setup files.** They exposed a real bug: with hundreds of containers, `ssc` 1.0.0 stopped with an error.
+- **CVE-2019-5021.** A CVE is a public number for a known vulnerability. In old Alpine Linux images, root had an empty password. `ssc` finds it.
+- **Bug bounty reports.** Companies pay people who report security problems. Two of these reports are about risky Docker settings, and `ssc` finds those settings. It cannot find a mistake inside a program.
+
+[The real-world tests](real-world-tests.md) have the numbers, the pictures and the limits.
 
 ## Look back at the changes
 
@@ -121,6 +131,10 @@ Every part was added in its own pull request, which explains the reason, the cha
 | 8 | Markdown and HTML reports |
 | 9 | Automatic checks on GitHub |
 | 10 | Documents and version 1.0.0 |
+| 11 | Two fixes after the first tests with real setup files |
+| 12 | DKR-009 to DKR-011, and ten real setups in the lab |
+| 13 | LNX-008 and LNX-009, and a lab with real vulnerable images |
+| 14 | The real-world test report and version 1.1.0 |
 
 ## Questions to practise
 
@@ -140,6 +154,12 @@ Linux gives root's power to the number 0, not to the name "root". Any account wi
 
 **Is a port on `0.0.0.0` always a problem?**
 No. A public web server needs it. That is why LNX-007 lets the owner accept a port with `--allow-port`, and still shows it.
+
+**How do you know that the tool works on real systems?**
+Its answers were compared with a separate script on 834 public setups, and with standard Linux tools on real Linux systems. It also finds a real CVE in the old image and does not report it in the fixed one.
+
+**Docker's setting says `tcp://:2375`. Is it open to the network?**
+No. Without an address, Docker listens only on `127.0.0.1`. That is why LNX-009 also looks at the ports that are really open.
 
 **What can this tool not tell you?**
 Whether the system is secure. It checks 20 settings and does not look at firewalls, software updates or application bugs.

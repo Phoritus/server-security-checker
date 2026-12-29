@@ -4,7 +4,7 @@ You are helping me build this project in Claude Code. This file is the full brie
 
 ## 1. Current state
 
-- Finished: M1 to M5, released as 1.0.0. See `docs/project-guide.md`.
+- Finished: M1 to M5, released as 1.0.0. Version 1.1.0 added real-world tests and five checks. See `docs/project-guide.md`.
 - The repository lives in WSL Ubuntu at `~/code/server-security-checker`, never under `/mnt/c`, so Linux file permissions behave normally.
 - Target: the minimum version (M1 to M3, a README and one real sample report). M4 and M5 are extras. No confirmed deadline, but the job says "starting now", so keep the scope small.
 - Terms are defined in `GLOSSARY.md`. Use them exactly.
