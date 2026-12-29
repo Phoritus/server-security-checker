@@ -1,6 +1,7 @@
 """A short summary for the terminal."""
 
 from ssc.models import ScanResult
+from ssc.reporters.text import printable
 
 
 def render_summary(scan: ScanResult) -> str:
@@ -13,9 +14,4 @@ def render_summary(scan: ScanResult) -> str:
     lines += [f"  SKIPPED {r.id} {r.target}: {' '.join(r.evidence)}" for r in scan.skipped]
     lines += [f"  NOTE {note}" for note in scan.notes]
     lines += [f"  ERROR {error}" for error in scan.errors]
-    return "\n".join(_printable(line) for line in lines)
-
-
-def _printable(text: str) -> str:
-    """Replace control characters, so scanned data cannot change the terminal."""
-    return "".join(c if c.isprintable() else "?" for c in text)
+    return "\n".join(printable(line) for line in lines)

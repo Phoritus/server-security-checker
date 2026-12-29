@@ -5,19 +5,38 @@ import shlex
 import shutil
 import sys
 from collections.abc import Sequence
+from datetime import UTC, datetime
+from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
 from ssc.collectors.network import Port
-from ssc.models import ExitCode, Severity
+from ssc.models import ExitCode, ScanResult, Severity
+from ssc.reporters.document import render_html, render_markdown
 from ssc.reporters.json_report import render_json
 from ssc.reporters.summary import render_summary
 from ssc.scan import DOCKER_CHECKS, HOST_CHECKS, combine, scan_docker, scan_host
 
 # Plain help text: styled help prints straight to standard output, which is kept for the report.
 app = typer.Typer(add_completion=False, rich_markup_mode=None)
+
+
+class Format(StrEnum):
+    JSON = "json"
+    MARKDOWN = "markdown"
+    HTML = "html"
+
+
+def _render(scan: ScanResult, report_format: Format) -> str:
+    match report_format:
+        case Format.JSON:
+            return render_json(scan)
+        case Format.MARKDOWN:
+            return render_markdown(scan, datetime.now(UTC))
+        case Format.HTML:
+            return render_html(scan, datetime.now(UTC))
 
 
 @app.callback()
@@ -77,6 +96,9 @@ def scan(
             help="With --host: accept this exposed port, for example 22/tcp. Can be repeated.",
         ),
     ] = None,
+    report_format: Annotated[
+        Format, typer.Option("--format", help="The kind of report to write.")
+    ] = Format.JSON,
     output: Annotated[
         Path | None, typer.Option(help="Write the report to this file instead of the terminal.")
     ] = None,
@@ -85,7 +107,7 @@ def scan(
         typer.Option(case_sensitive=False, help="Lowest severity that makes the exit code 1."),
     ] = Severity.LOW,
 ) -> None:
-    """Run the checks and write a JSON report."""
+    """Run the checks and write a report."""
     if not host and not docker:
         typer.echo(ctx.get_help(), err=True)
         raise typer.Exit(ExitCode.ERROR)
@@ -103,7 +125,7 @@ def scan(
     if docker:
         scans.append(scan_docker(include_stopped, project or []))
     result = combine(scans)
-    report = render_json(result)
+    report = _render(result, report_format)
     if output is None:
         typer.echo(report)
     else:

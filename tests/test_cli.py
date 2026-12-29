@@ -220,3 +220,13 @@ def test_an_option_for_the_other_scan_exits_2(options: list[str]) -> None:
 
 def test_list_checks_includes_the_docker_checks() -> None:
     assert "DKR-001" in runner.invoke(cli.app, ["list-checks"]).stdout
+
+
+@pytest.mark.parametrize(("name", "start"), [("markdown", "# "), ("html", "<!doctype html>")])
+def test_the_format_option_chooses_the_report(
+    monkeypatch: pytest.MonkeyPatch, name: str, start: str
+) -> None:
+    use_scan(monkeypatch, SCAN)
+    result = runner.invoke(cli.app, ["scan", "--host", "--format", name])
+    assert result.exit_code == 1
+    assert result.stdout.startswith(start)
