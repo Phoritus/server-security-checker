@@ -116,9 +116,9 @@ def test_a_missing_docker_command_is_an_error() -> None:
 def test_values_of_variables_are_never_kept() -> None:
     data = parse_container(inspect_data(Env=["A_PASSWORD=hunter2=x", "EMPTY=", "BARE"]))
     assert data.environment == {
-        "A_PASSWORD": Variable(has_value=True),
-        "EMPTY": Variable(has_value=False),
-        "BARE": Variable(has_value=False),
+        "A_PASSWORD": Variable(could_be_secret=True),
+        "EMPTY": Variable(could_be_secret=False),
+        "BARE": Variable(could_be_secret=False),
     }
     assert "hunter2" not in repr(data)
 
@@ -202,7 +202,9 @@ def test_malformed_ports_become_none(ports: object) -> None:
 )
 def test_a_password_inside_an_address_is_noticed_but_not_kept(value: str, expected: bool) -> None:
     data = parse_container(inspect_data(Env=[f"SOME_URL={value}"]))
-    assert data.environment == {"SOME_URL": Variable(has_value=True, has_url_password=expected)}
+    assert data.environment == {
+        "SOME_URL": Variable(could_be_secret=True, has_url_password=expected)
+    }
     assert "hunter2" not in repr(data)
 
 
@@ -218,3 +220,12 @@ def test_many_containers_are_inspected_in_groups() -> None:
     found = collect_containers("docker", run=run).containers
     assert [c.name for c in found] == ids
     assert max(sizes) < 32_000  # The limit for one command on Windows
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("yes", False), ("True", False), ("off", False), ("1", True), ("yes!", True), ("", False)],
+)
+def test_an_on_off_switch_cannot_be_a_secret(value: str, expected: bool) -> None:
+    data = parse_container(inspect_data(Env=[f"ALLOW_EMPTY_PASSWORD={value}"]))
+    assert data.environment == {"ALLOW_EMPTY_PASSWORD": Variable(could_be_secret=expected)}

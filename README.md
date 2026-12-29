@@ -8,6 +8,8 @@ Run one command and get a prioritised, plain-English security report for a Linux
 
 ![The start of a real report from the vulnerable lab](docs/report.png)
 
+**Tested outside its own lab:** on 834 public Docker setups, all 9,174 answers of `ssc` matched an independent script, and it finds a real vulnerability rated 9.8 of 10 in an official Linux image. [The real-world tests](docs/real-world-tests.md) show the proof and the limits.
+
 See the full sample reports for [a Linux server](docs/sample-report-linux.md) and [Docker containers](docs/sample-report-docker.md).
 
 ## Try it in the lab
@@ -24,9 +26,10 @@ The script builds a badly configured server and a well configured one, scans the
 
 | Lab scan | Vulnerable | Hardened |
 |---|---|---|
-| Linux server (7 checks) | 7 findings | 0 findings, 7 passed |
-| Docker app (8 checks) | 3 findings | 0 findings, 8 passed |
-| 5 never-started containers | 5 findings, one planted in each | not applicable |
+| Linux server (9 checks) | 9 findings | 0 findings, 9 passed |
+| Docker app (11 checks) | 3 findings | 0 findings, 11 passed |
+| 8 never-started containers | 8 findings, one planted in each | not applicable |
+| 10 real setups, never started | 45 findings | not applicable |
 
 ## Scan your own system
 
@@ -101,7 +104,7 @@ Collectors read data and make no decisions. Checks decide and read nothing. That
 
 The lab is deliberately insecure, but it publishes no ports, its running containers have no route out, and its passwords are fake.
 
-> **Warning: never start the containers in `lab/compose.never-start.yaml`.** They have settings that could give a container control of your computer. The lab only creates them, so that `ssc` can read their settings.
+> **Warning: never start the containers in `lab/compose.never-start.yaml` and `lab/compose.real-world.yaml`.** They have settings that could give a container control of your computer. The lab only creates them, so that `ssc` can read their settings.
 
 To remove the lab's containers, networks and built images, run `lab/run.sh clean`. Your reports in `reports/` and the downloaded base images stay.
 

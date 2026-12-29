@@ -20,6 +20,7 @@ EVERY_ADDRESS = ("", "0.0.0.0", "::")  # noqa: S104  # nosec B104 - compared, ne
 # One command has a length limit, about 32,000 characters on Windows, and each ID has 64
 MAX_IDS_PER_COMMAND = 100
 
+NOT_SECRET = frozenset({"", "yes", "no", "true", "false", "on", "off"})
 URL_PASSWORD = re.compile(r"://[^/\s:@]*:[^/\s@]+@")
 
 
@@ -48,7 +49,7 @@ class PublishedPort:
 class Variable:
     """What is known about an environment variable. Its value is never kept."""
 
-    has_value: bool
+    could_be_secret: bool  # False for no value and for a plain on/off switch
     has_url_password: bool = False  # Such as postgres://user:password@host
 
 
@@ -208,7 +209,11 @@ def _environment(data: dict[str, Any]) -> dict[str, Variable] | None:
         return None
     parts = (variable.partition("=") for variable in variables)
     return {
-        name: Variable(bool(value), bool(URL_PASSWORD.search(value))) for name, _, value in parts
+        name: Variable(
+            could_be_secret=value.lower() not in NOT_SECRET,
+            has_url_password=bool(URL_PASSWORD.search(value)),
+        )
+        for name, _, value in parts
     }
 
 

@@ -55,6 +55,8 @@ SECRET_WORDS = (
     "ACCESS_KEY",
     "PRIVATE_KEY",
     "ENCRYPTION_KEY",
+    "PRESHARED_KEY",
+    "APP_KEY",
     "CREDENTIAL",
 )
 
@@ -103,7 +105,7 @@ def check_secret_variables(container: Container) -> Result:
 
 
 def _is_secret(name: str, variable: Variable) -> bool:
-    if not variable.has_value:
+    if not variable.could_be_secret:
         return False
     if variable.has_url_password:
         return True
@@ -113,7 +115,7 @@ def _is_secret(name: str, variable: Variable) -> bool:
     # These must be whole words: MAX_TOKENS is a number, and BYPASS is not a password.
     # PASS and PWD also need another word: PWD alone is the current folder.
     words = name.split("_")
-    if "TOKEN" in words or (len(words) > 1 and not {"PASS", "PWD"}.isdisjoint(words)):
+    if "TOKEN" in words or (len(words) > 1 and not {"PASS", "PWD", "PW"}.isdisjoint(words)):
         return True
     return any(word in name for word in SECRET_WORDS)
 

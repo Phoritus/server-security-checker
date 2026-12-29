@@ -1,12 +1,12 @@
 # Start with the 2 critical findings
 
-Security report by ssc 1.0.0, 2026-12-29 03:41 UTC. Result: **8 findings, 40 passed, 0 skipped**.
+Security report by ssc 1.1.0, 2026-12-29 04:51 UTC. Result: **11 findings, 88 passed, 0 skipped**.
 
 | Severity | Findings |
 |---|---|
 | CRITICAL | 2 |
-| HIGH | 1 |
-| MEDIUM | 4 |
+| HIGH | 3 |
+| MEDIUM | 5 |
 | LOW | 1 |
 
 ## Fix in this order
@@ -14,11 +14,14 @@ Security report by ssc 1.0.0, 2026-12-29 03:41 UTC. Result: **8 findings, 40 pas
 1. **CRITICAL** DKR-002: Container runs in privileged mode (1)
 2. **CRITICAL** DKR-003: Docker socket is mounted inside a container (1)
 3. **HIGH** DKR-006: Risky Linux capabilities are added (1)
-4. **MEDIUM** DKR-001: Container runs as root (1)
-5. **MEDIUM** DKR-004: Container uses the host network (1)
-6. **MEDIUM** DKR-005: Port is published on all interfaces (1)
-7. **MEDIUM** DKR-007: Environment variable names suggest a plain-text secret (1)
-8. **LOW** DKR-008: No memory limit is set (1)
+4. **HIGH** DKR-009: Container shares the process list of the host (1)
+5. **HIGH** DKR-011: Sensitive host path is mounted inside a container (1)
+6. **MEDIUM** DKR-001: Container runs as root (1)
+7. **MEDIUM** DKR-004: Container uses the host network (1)
+8. **MEDIUM** DKR-005: Port is published on all interfaces (1)
+9. **MEDIUM** DKR-007: Environment variables seem to hold a plain-text secret (1)
+10. **MEDIUM** DKR-010: Security filters of a container are switched off (1)
+11. **LOW** DKR-008: No memory limit is set (1)
 
 ## Details
 
@@ -61,6 +64,32 @@ Security report by ssc 1.0.0, 2026-12-29 03:41 UTC. Result: **8 findings, 40 pas
 
 [Read more](https://man7.org/linux/man-pages/man7/capabilities.7.html)
 
+### HIGH: Container shares the process list of the host (DKR-009)
+
+**Why it matters:** The container can see every program on the host. As root it can also stop them, and with a little more power it can read their memory and passwords.
+
+**How to fix it:** Remove '--pid host' or 'pid: host'. Monitoring tools may need it: run them as a normal user, and only on hosts where you accept the risk.
+
+**Where it was found:**
+
+- **ssc-lab-never-start-host-processes-1 (created)**
+  - The container uses the process list of the host.
+
+[Read more](https://docs.docker.com/engine/containers/run/#pid-settings---pid)
+
+### HIGH: Sensitive host path is mounted inside a container (DKR-011)
+
+**Why it matters:** The path holds secrets or controls the host. If the container can write to it, an attacker can take over the host, for example by adding a login key or a scheduled job. If it can only read, the attacker can still collect secrets.
+
+**How to fix it:** Mount only the file or folder that the program needs, and add ':ro' if it only reads.
+
+**Where it was found:**
+
+- **ssc-lab-never-start-host-folder-1 (created)**
+  - The host path /etc is mounted at /host-etc (writable)
+
+[Read more](https://docs.docker.com/engine/storage/bind-mounts/)
+
 ### MEDIUM: Container runs as root (DKR-001)
 
 **Why it matters:** If an attacker takes over the program in the container, they are root inside it. That makes it easier to change the container and to break out to the host.
@@ -100,7 +129,7 @@ Security report by ssc 1.0.0, 2026-12-29 03:41 UTC. Result: **8 findings, 40 pas
 
 [Read more](https://docs.docker.com/engine/network/port-publishing/)
 
-### MEDIUM: Environment variable names suggest a plain-text secret (DKR-007)
+### MEDIUM: Environment variables seem to hold a plain-text secret (DKR-007)
 
 **Why it matters:** Anyone who can inspect the container can read its variables, and programs often write them to logs.
 
@@ -112,6 +141,20 @@ Security report by ssc 1.0.0, 2026-12-29 03:41 UTC. Result: **8 findings, 40 pas
   - Variables with a value, which is not shown here: APP\_PASSWORD
 
 [Read more](https://docs.docker.com/compose/how-tos/use-secrets/)
+
+### MEDIUM: Security filters of a container are switched off (DKR-010)
+
+**Why it matters:** Docker normally blocks dangerous requests to the kernel with seccomp, and access to sensitive files with AppArmor. Without them, a mistake in the program or the kernel is easier to use to break out.
+
+**How to fix it:** Remove 'seccomp=unconfined' and 'apparmor=unconfined' from '--security-opt' or 'security\_opt:'. If the program needs a blocked request, write a profile that allows only that one.
+
+**Where it was found:**
+
+- **ssc-lab-never-start-no-filters-1 (created)**
+  - seccomp is switched off.
+  - AppArmor is switched off.
+
+[Read more](https://docs.docker.com/engine/security/seccomp/)
 
 ### LOW: No memory limit is set (DKR-008)
 
@@ -135,41 +178,89 @@ A pass means that this problem was not found.
 - **DKR-004** Container uses the host network: not found on ssc-lab-vulnerable-app-1 (running)
 - **DKR-005** Port is published on all interfaces: not found on ssc-lab-vulnerable-app-1 (running)
 - **DKR-006** Risky Linux capabilities are added: not found on ssc-lab-vulnerable-app-1 (running)
-- **DKR-001** Container runs as root: not found on ssc-lab-never-start-docker-socket-1 (created)
-- **DKR-002** Container runs in privileged mode: not found on ssc-lab-never-start-docker-socket-1 (created)
-- **DKR-004** Container uses the host network: not found on ssc-lab-never-start-docker-socket-1 (created)
-- **DKR-005** Port is published on all interfaces: not found on ssc-lab-never-start-docker-socket-1 (created)
-- **DKR-006** Risky Linux capabilities are added: not found on ssc-lab-never-start-docker-socket-1 (created)
-- **DKR-007** Environment variable names suggest a plain-text secret: not found on ssc-lab-never-start-docker-socket-1 (created)
-- **DKR-008** No memory limit is set: not found on ssc-lab-never-start-docker-socket-1 (created)
+- **DKR-009** Container shares the process list of the host: not found on ssc-lab-vulnerable-app-1 (running)
+- **DKR-010** Security filters of a container are switched off: not found on ssc-lab-vulnerable-app-1 (running)
+- **DKR-011** Sensitive host path is mounted inside a container: not found on ssc-lab-vulnerable-app-1 (running)
 - **DKR-001** Container runs as root: not found on ssc-lab-never-start-public-port-1 (created)
 - **DKR-002** Container runs in privileged mode: not found on ssc-lab-never-start-public-port-1 (created)
 - **DKR-003** Docker socket is mounted inside a container: not found on ssc-lab-never-start-public-port-1 (created)
 - **DKR-004** Container uses the host network: not found on ssc-lab-never-start-public-port-1 (created)
 - **DKR-006** Risky Linux capabilities are added: not found on ssc-lab-never-start-public-port-1 (created)
-- **DKR-007** Environment variable names suggest a plain-text secret: not found on ssc-lab-never-start-public-port-1 (created)
+- **DKR-007** Environment variables seem to hold a plain-text secret: not found on ssc-lab-never-start-public-port-1 (created)
 - **DKR-008** No memory limit is set: not found on ssc-lab-never-start-public-port-1 (created)
-- **DKR-001** Container runs as root: not found on ssc-lab-never-start-privileged-1 (created)
-- **DKR-003** Docker socket is mounted inside a container: not found on ssc-lab-never-start-privileged-1 (created)
-- **DKR-004** Container uses the host network: not found on ssc-lab-never-start-privileged-1 (created)
-- **DKR-005** Port is published on all interfaces: not found on ssc-lab-never-start-privileged-1 (created)
-- **DKR-006** Risky Linux capabilities are added: not found on ssc-lab-never-start-privileged-1 (created)
-- **DKR-007** Environment variable names suggest a plain-text secret: not found on ssc-lab-never-start-privileged-1 (created)
-- **DKR-008** No memory limit is set: not found on ssc-lab-never-start-privileged-1 (created)
+- **DKR-009** Container shares the process list of the host: not found on ssc-lab-never-start-public-port-1 (created)
+- **DKR-010** Security filters of a container are switched off: not found on ssc-lab-never-start-public-port-1 (created)
+- **DKR-011** Sensitive host path is mounted inside a container: not found on ssc-lab-never-start-public-port-1 (created)
+- **DKR-001** Container runs as root: not found on ssc-lab-never-start-host-folder-1 (created)
+- **DKR-002** Container runs in privileged mode: not found on ssc-lab-never-start-host-folder-1 (created)
+- **DKR-003** Docker socket is mounted inside a container: not found on ssc-lab-never-start-host-folder-1 (created)
+- **DKR-004** Container uses the host network: not found on ssc-lab-never-start-host-folder-1 (created)
+- **DKR-005** Port is published on all interfaces: not found on ssc-lab-never-start-host-folder-1 (created)
+- **DKR-006** Risky Linux capabilities are added: not found on ssc-lab-never-start-host-folder-1 (created)
+- **DKR-007** Environment variables seem to hold a plain-text secret: not found on ssc-lab-never-start-host-folder-1 (created)
+- **DKR-008** No memory limit is set: not found on ssc-lab-never-start-host-folder-1 (created)
+- **DKR-009** Container shares the process list of the host: not found on ssc-lab-never-start-host-folder-1 (created)
+- **DKR-010** Security filters of a container are switched off: not found on ssc-lab-never-start-host-folder-1 (created)
+- **DKR-001** Container runs as root: not found on ssc-lab-never-start-host-processes-1 (created)
+- **DKR-002** Container runs in privileged mode: not found on ssc-lab-never-start-host-processes-1 (created)
+- **DKR-003** Docker socket is mounted inside a container: not found on ssc-lab-never-start-host-processes-1 (created)
+- **DKR-004** Container uses the host network: not found on ssc-lab-never-start-host-processes-1 (created)
+- **DKR-005** Port is published on all interfaces: not found on ssc-lab-never-start-host-processes-1 (created)
+- **DKR-006** Risky Linux capabilities are added: not found on ssc-lab-never-start-host-processes-1 (created)
+- **DKR-007** Environment variables seem to hold a plain-text secret: not found on ssc-lab-never-start-host-processes-1 (created)
+- **DKR-008** No memory limit is set: not found on ssc-lab-never-start-host-processes-1 (created)
+- **DKR-010** Security filters of a container are switched off: not found on ssc-lab-never-start-host-processes-1 (created)
+- **DKR-011** Sensitive host path is mounted inside a container: not found on ssc-lab-never-start-host-processes-1 (created)
 - **DKR-001** Container runs as root: not found on ssc-lab-never-start-risky-capability-1 (created)
 - **DKR-002** Container runs in privileged mode: not found on ssc-lab-never-start-risky-capability-1 (created)
 - **DKR-003** Docker socket is mounted inside a container: not found on ssc-lab-never-start-risky-capability-1 (created)
 - **DKR-004** Container uses the host network: not found on ssc-lab-never-start-risky-capability-1 (created)
 - **DKR-005** Port is published on all interfaces: not found on ssc-lab-never-start-risky-capability-1 (created)
-- **DKR-007** Environment variable names suggest a plain-text secret: not found on ssc-lab-never-start-risky-capability-1 (created)
+- **DKR-007** Environment variables seem to hold a plain-text secret: not found on ssc-lab-never-start-risky-capability-1 (created)
 - **DKR-008** No memory limit is set: not found on ssc-lab-never-start-risky-capability-1 (created)
+- **DKR-009** Container shares the process list of the host: not found on ssc-lab-never-start-risky-capability-1 (created)
+- **DKR-010** Security filters of a container are switched off: not found on ssc-lab-never-start-risky-capability-1 (created)
+- **DKR-011** Sensitive host path is mounted inside a container: not found on ssc-lab-never-start-risky-capability-1 (created)
+- **DKR-001** Container runs as root: not found on ssc-lab-never-start-privileged-1 (created)
+- **DKR-003** Docker socket is mounted inside a container: not found on ssc-lab-never-start-privileged-1 (created)
+- **DKR-004** Container uses the host network: not found on ssc-lab-never-start-privileged-1 (created)
+- **DKR-005** Port is published on all interfaces: not found on ssc-lab-never-start-privileged-1 (created)
+- **DKR-006** Risky Linux capabilities are added: not found on ssc-lab-never-start-privileged-1 (created)
+- **DKR-007** Environment variables seem to hold a plain-text secret: not found on ssc-lab-never-start-privileged-1 (created)
+- **DKR-008** No memory limit is set: not found on ssc-lab-never-start-privileged-1 (created)
+- **DKR-009** Container shares the process list of the host: not found on ssc-lab-never-start-privileged-1 (created)
+- **DKR-010** Security filters of a container are switched off: not found on ssc-lab-never-start-privileged-1 (created)
+- **DKR-011** Sensitive host path is mounted inside a container: not found on ssc-lab-never-start-privileged-1 (created)
+- **DKR-001** Container runs as root: not found on ssc-lab-never-start-docker-socket-1 (created)
+- **DKR-002** Container runs in privileged mode: not found on ssc-lab-never-start-docker-socket-1 (created)
+- **DKR-004** Container uses the host network: not found on ssc-lab-never-start-docker-socket-1 (created)
+- **DKR-005** Port is published on all interfaces: not found on ssc-lab-never-start-docker-socket-1 (created)
+- **DKR-006** Risky Linux capabilities are added: not found on ssc-lab-never-start-docker-socket-1 (created)
+- **DKR-007** Environment variables seem to hold a plain-text secret: not found on ssc-lab-never-start-docker-socket-1 (created)
+- **DKR-008** No memory limit is set: not found on ssc-lab-never-start-docker-socket-1 (created)
+- **DKR-009** Container shares the process list of the host: not found on ssc-lab-never-start-docker-socket-1 (created)
+- **DKR-010** Security filters of a container are switched off: not found on ssc-lab-never-start-docker-socket-1 (created)
+- **DKR-011** Sensitive host path is mounted inside a container: not found on ssc-lab-never-start-docker-socket-1 (created)
+- **DKR-001** Container runs as root: not found on ssc-lab-never-start-no-filters-1 (created)
+- **DKR-002** Container runs in privileged mode: not found on ssc-lab-never-start-no-filters-1 (created)
+- **DKR-003** Docker socket is mounted inside a container: not found on ssc-lab-never-start-no-filters-1 (created)
+- **DKR-004** Container uses the host network: not found on ssc-lab-never-start-no-filters-1 (created)
+- **DKR-005** Port is published on all interfaces: not found on ssc-lab-never-start-no-filters-1 (created)
+- **DKR-006** Risky Linux capabilities are added: not found on ssc-lab-never-start-no-filters-1 (created)
+- **DKR-007** Environment variables seem to hold a plain-text secret: not found on ssc-lab-never-start-no-filters-1 (created)
+- **DKR-008** No memory limit is set: not found on ssc-lab-never-start-no-filters-1 (created)
+- **DKR-009** Container shares the process list of the host: not found on ssc-lab-never-start-no-filters-1 (created)
+- **DKR-011** Sensitive host path is mounted inside a container: not found on ssc-lab-never-start-no-filters-1 (created)
 - **DKR-001** Container runs as root: not found on ssc-lab-never-start-host-network-1 (created)
 - **DKR-002** Container runs in privileged mode: not found on ssc-lab-never-start-host-network-1 (created)
 - **DKR-003** Docker socket is mounted inside a container: not found on ssc-lab-never-start-host-network-1 (created)
 - **DKR-005** Port is published on all interfaces: not found on ssc-lab-never-start-host-network-1 (created)
 - **DKR-006** Risky Linux capabilities are added: not found on ssc-lab-never-start-host-network-1 (created)
-- **DKR-007** Environment variable names suggest a plain-text secret: not found on ssc-lab-never-start-host-network-1 (created)
+- **DKR-007** Environment variables seem to hold a plain-text secret: not found on ssc-lab-never-start-host-network-1 (created)
 - **DKR-008** No memory limit is set: not found on ssc-lab-never-start-host-network-1 (created)
+- **DKR-009** Container shares the process list of the host: not found on ssc-lab-never-start-host-network-1 (created)
+- **DKR-010** Security filters of a container are switched off: not found on ssc-lab-never-start-host-network-1 (created)
+- **DKR-011** Sensitive host path is mounted inside a container: not found on ssc-lab-never-start-host-network-1 (created)
 
 ---
 
