@@ -257,6 +257,8 @@ def test_selinux_that_is_off_is_shown_without_a_failure(option: str) -> None:
         "/var/lib/docker/containers",
         "/run/containerd/containerd.sock",
         "/var/run/podman/podman.sock",
+        "/run/user/1000/podman/podman.sock",
+        "/etc/ssl/private/site.key",
     ],
 )
 def test_host_paths_with_secrets_fail_even_when_read_only(source: str) -> None:
@@ -279,6 +281,10 @@ def test_host_paths_with_secrets_fail_even_when_read_only(source: str) -> None:
         "/usr/local/bin",
         "/lib",
         "/lib/modules",
+        "/usr/lib64",
+        "/usr/bin/docker",
+        "/boot/grub",
+        "/proc/sys/kernel",
         "/etc/cron.d",
     ],
 )
@@ -286,7 +292,8 @@ def test_system_folders_fail_only_when_writable(source: str) -> None:
     mounts = bind(source)
     assert check_host_folders(container(Mounts=mounts)).status is Status.PASS
     mounts[0]["RW"] = True
-    assert check_host_folders(container(Mounts=mounts)).status is Status.FAIL
+    result = check_host_folders(container(Mounts=mounts))
+    assert (result.status, result.severity) == (Status.FAIL, Severity.HIGH)
 
 
 @pytest.mark.parametrize(
@@ -314,4 +321,4 @@ def test_a_mount_that_does_not_say_read_only_counts_as_writable() -> None:
     mounts = bind("/etc")
     del mounts[0]["RW"]
     result = check_host_folders(container(Mounts=mounts))
-    assert result.severity is Severity.HIGH
+    assert (result.status, result.severity) == (Status.FAIL, Severity.HIGH)

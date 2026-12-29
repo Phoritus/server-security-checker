@@ -74,3 +74,14 @@ def test_missing_or_empty_files_are_skipped(tmp_path: Path) -> None:
     missing = collect_empty_passwords(tmp_path / "passwd", tmp_path / "shadow")
     assert check_empty_account_passwords(missing).status is Status.SKIPPED
     assert scan(tmp_path, "", "").status is Status.SKIPPED
+
+
+def test_an_account_that_is_missing_from_the_shadow_file_is_never_a_pass(tmp_path: Path) -> None:
+    result = scan(tmp_path, ROOT + ME, "root:*:1::::::\n")
+    assert result.status is Status.SKIPPED
+    assert "1 account" in " ".join(result.evidence)
+
+
+def test_a_name_that_is_used_twice_counts_as_root(tmp_path: Path) -> None:
+    result = scan(tmp_path, ROOT + "root:x:1000:1000::/:/bin/sh\n", "root::1::::::\n")
+    assert result.severity is Severity.CRITICAL

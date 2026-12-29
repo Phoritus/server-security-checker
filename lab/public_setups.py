@@ -16,6 +16,7 @@ Mounts of relative folders are left out.
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from collections import Counter
@@ -24,10 +25,12 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+# The version of each collection, and how many services it must have. A different number means
+# that a file could not be read, or that two services got the same name.
 COLLECTIONS = {
-    "vulhub/vulhub": "d984c609ade70c73655ed837f8718fc33c4a1fff",
-    "docker/awesome-compose": "2fee7d3e736cd8a6576bdbc8ac8b85508b5f5959",
-    "Haxxnet/Compose-Examples": "73a65a318a1cb02a3aa4bfc3ecc33006604192d7",
+    "vulhub/vulhub": ("d984c609ade70c73655ed837f8718fc33c4a1fff", 463),
+    "docker/awesome-compose": ("2fee7d3e736cd8a6576bdbc8ac8b85508b5f5959", 81),
+    "Haxxnet/Compose-Examples": ("73a65a318a1cb02a3aa4bfc3ecc33006604192d7", 290),
 }
 FOLDER = Path(__file__).parent.parent / "reports" / "public-setups"
 PROJECT = "ssc-public"
@@ -52,7 +55,7 @@ Service = dict[str, Any]
 
 def run(*args: str, folder: Path | None = None, text: str = "") -> subprocess.CompletedProcess[str]:
     # Give the files no variables of this computer, except those that Docker needs
-    env = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "DOCKER_HOST")}
+    env = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME") or k.startswith("DOCKER_")}
     return subprocess.run(  # noqa: S603 - a list of arguments, without a shell
         args, cwd=folder, input=text, env=env, capture_output=True, text=True, timeout=300
     )
@@ -60,7 +63,8 @@ def run(*args: str, folder: Path | None = None, text: str = "") -> subprocess.Co
 
 def download(name: str, commit: str) -> list[Path]:
     folder = FOLDER / name.replace("/", "-")
-    if not folder.exists():
+    if run("git", "-C", str(folder), "rev-parse", "HEAD").stdout.strip() != commit:
+        shutil.rmtree(folder, ignore_errors=True)  # A download that did not finish
         folder.mkdir(parents=True)
         for command in (
             ["init", "--quiet"],
@@ -180,7 +184,7 @@ def clean() -> None:
     found = run("docker", "compose", "ls", "--all", "--quiet", "--filter", f"name={PROJECT}-")
     for project in found.stdout.split():
         if re.fullmatch(rf"{PROJECT}-\d+", project):
-            run(*COMPOSE, "-p", project, "down")
+            run(*COMPOSE, "-p", project, "down").check_returncode()
 
 
 def scan(projects: list[str]) -> dict[tuple[str, str], str]:
@@ -198,7 +202,7 @@ def main(mode: str = "") -> int:
     if mode == "clean":
         return 0
     collections: dict[str, dict[str, Service]] = {}
-    for name, commit in COLLECTIONS.items():
+    for name, (commit, expected) in COLLECTIONS.items():
         files = download(name, commit)
         with ThreadPoolExecutor(6) as pool:
             answers = list(pool.map(read_services, files))
@@ -206,6 +210,8 @@ def main(mode: str = "") -> int:
         unread = sum(found is None for found in answers)
         count = len(collections[name])
         print(f"{name}: {len(files)} files, {unread} unreadable, {count} services", flush=True)
+        if count != expected:
+            sys.exit(f"Expected {expected} services in {name}. Was a file not read?")
 
     everything = {k: v for services in collections.values() for k, v in services.items()}
     try:
