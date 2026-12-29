@@ -2,7 +2,7 @@
 
 from ssc.checks.base import CheckInfo
 from ssc.collectors.ssh import SshConfig, Unavailable
-from ssc.models import Result, Severity
+from ssc.models import Result, Severity, Status
 
 LNX_001 = CheckInfo(
     id="LNX-001",
@@ -23,6 +23,24 @@ LNX_001 = CheckInfo(
 def check_root_login(ssh: SshConfig | Unavailable) -> Result:
     """Decide whether root can log in directly over SSH.
 
-    Written by the project owner. See tests/test_lnx_001.py for the rules.
+    Started by the project owner, finished by Claude. See tests/test_lnx_001.py for the rules.
     """
-    raise NotImplementedError("LNX-001 is not written yet")
+    if isinstance(ssh, Unavailable):
+        return LNX_001.result(Status.SKIPPED, "host", ssh.reason)
+
+    value = ssh.settings.get("permitrootlogin")
+    if value is None:
+        return LNX_001.result(
+            Status.SKIPPED, "host", f"PermitRootLogin was not found in {ssh.source}.", *ssh.notes
+        )
+
+    evidence = (f"PermitRootLogin is {value} (from {ssh.source})", *ssh.notes)
+    match value.lower():
+        case "no":
+            return LNX_001.result(Status.PASS, "host", *evidence)
+        case "yes":
+            return LNX_001.result(Status.FAIL, "host", *evidence)
+        case "prohibit-password" | "without-password" | "forced-commands-only":
+            return LNX_001.result(Status.FAIL, "host", *evidence, severity=Severity.LOW)
+        case _:
+            return LNX_001.result(Status.SKIPPED, "host", *evidence)
