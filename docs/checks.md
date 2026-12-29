@@ -1,0 +1,96 @@
+# Check reference
+
+Each check gives one result for each target: `PASS`, `FAIL` or `SKIPPED`. The severity levels are this project's own judgement, not an official score.
+
+If a search is only partly complete, a problem that was found is still a `FAIL`. If nothing was found, the result is `SKIPPED`, never `PASS`.
+
+## Linux checks
+
+For LNX-001 to LNX-003, `ssc` asks the SSH server for its real settings with `sshd -T`, which needs root. Without root, it reads the configuration files, and the evidence says so. If no SSH server is installed, these checks are skipped. **Limit:** `Match` blocks, which change settings for some users or addresses, are not checked.
+
+### LNX-001: SSH allows direct root login (HIGH or LOW)
+
+- **Why it matters:** root can do anything, and every attacker knows its name.
+- **Fails:** `PermitRootLogin` is `yes` (HIGH), or is `prohibit-password`, `without-password` or `forced-commands-only` (LOW).
+- **Passes:** the value is `no`.
+
+### LNX-002: SSH allows password authentication (MEDIUM)
+
+- **Why it matters:** attackers can guess passwords, but not keys.
+- **Fails:** `PasswordAuthentication` is `yes`, or both `KbdInteractiveAuthentication` and `UsePAM` are `yes`. The second pair is another way to log in with a password.
+- **Limit:** `AuthenticationMethods` can require a key as well as a password. The check does not read it.
+
+### LNX-003: SSH allows empty passwords (HIGH)
+
+- **Why it matters:** an account with an empty password is open to anyone who knows its name.
+- **Fails:** `PermitEmptyPasswords` is `yes`. It is HIGH and not CRITICAL, because it is only useful to an attacker if an account really has an empty password.
+
+### LNX-004: An account other than root has UID 0 (CRITICAL)
+
+- **Why it matters:** Linux recognises root by the number 0, not by the name. A second account with that number is a second root.
+- **Fails:** any other name in `/etc/passwd` has user ID 0.
+- **Limit:** accounts from a central service, such as LDAP, are not checked.
+
+### LNX-005: `/etc/shadow` permissions are too open (HIGH)
+
+- **Why it matters:** this file holds the scrambled form of every password.
+- **Passes:** root owns the file, other users have no access, and the group cannot write. Only the groups `root` and `shadow` may read it.
+- **Limit:** access control lists (ACLs) are not checked.
+
+### LNX-006: World-writable files exist in `/etc` (HIGH)
+
+- **Why it matters:** `/etc` controls the system. If any user can write there, any user can change how the system works.
+- **Fails:** any user can write to a file or folder in `/etc`. The evidence lists the first 20 paths and the total. Symbolic links are ignored.
+- **Limit:** access control lists (ACLs) are not checked.
+
+### LNX-007: Services listen on all network interfaces (MEDIUM)
+
+- **Why it matters:** each service that can be reached from the network is another way in.
+- **Fails:** a TCP or UDP port listens on `0.0.0.0` or `[::]` and is not accepted with `--allow-port`.
+- **Shown without a failure:** accepted ports, and services on one specific address.
+- **Limits:** that specific address could be public. Firewall rules are not read. UDP has no listening state, so a UDP client can appear for a moment.
+
+## Docker checks
+
+`ssc` reads settings with `docker inspect`. It keeps the names of environment variables and never their values. If Docker does not report a setting, the check is skipped.
+
+### DKR-001: Container runs as root (MEDIUM)
+
+- **Why it matters:** an attacker who takes over the program is root inside the container, which makes it easier to break out.
+- **Fails:** the configured user is empty, `root` or `0`, with or without a group.
+- **Limits:** another name could still be root inside the image. Some images start as root and then change to a safer user, but they still fail.
+
+### DKR-002: Container runs in privileged mode (CRITICAL)
+
+- **Why it matters:** it switches off most of the walls between the container and the host. A privileged container already has every capability, so DKR-006 does not repeat the finding.
+
+### DKR-003: Docker socket is mounted inside a container (CRITICAL)
+
+- **Why it matters:** whoever can reach the socket controls Docker, and can start a container with full access to the host.
+- **Fails:** `docker.sock` from `/run` or `/var/run` is mounted, or a folder above it is. Sockets of rootless Docker count too. Read-only mounts also fail, because commands still pass through them.
+- **Limit:** a socket in an unusual place is found only if it is mounted at the usual place.
+
+### DKR-004: Container uses the host network (MEDIUM)
+
+- **Why it matters:** the container can reach services that the host offers only to itself.
+
+### DKR-005: Port is published on all interfaces (MEDIUM)
+
+- **Why it matters:** anyone on a connected network can reach the port, and Docker can let traffic past a host firewall.
+- **Fails:** a published port has no address, or has `0.0.0.0` or `::`.
+- **Shown without a failure:** ports that are published on one address, such as `127.0.0.1`.
+
+### DKR-006: Risky Linux capabilities are added (HIGH)
+
+- **Why it matters:** capabilities are pieces of root's power, and some are enough to control the host.
+- **Fails:** `ALL`, `SYS_ADMIN`, `SYS_MODULE`, `SYS_PTRACE`, `SYS_RAWIO`, `DAC_READ_SEARCH`, `NET_ADMIN` or `BPF` is added. Others are shown without a failure.
+
+### DKR-007: Environment variable names suggest a plain-text secret (MEDIUM)
+
+- **Why it matters:** variables are easy to read with `docker inspect`, and often end up in logs.
+- **Fails:** a variable with a value has a name that contains `PASSWORD`, `PASSWD`, `SECRET`, `API_KEY`, `APIKEY`, `ACCESS_KEY`, `PRIVATE_KEY` or `CREDENTIAL`, or has the whole word `TOKEN`. Names that end in `_FILE` are ignored.
+- **Limits:** only names are checked. `DATABASE_URL` is missed even if it contains a password, and a harmless name such as `ALLOW_EMPTY_PASSWORD` is reported.
+
+### DKR-008: No memory limit is set (LOW)
+
+- **Why it matters:** one broken container can use all the memory and stop everything else.
