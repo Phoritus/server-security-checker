@@ -1,10 +1,12 @@
 from ssc.checks.base import CheckInfo
-from ssc.collectors.ssh import SshConfig
+from ssc.collectors.base import Unavailable
+from ssc.collectors.files import WritableSearch
 from ssc.models import Result, Severity, Status
 from ssc.scan import HostCheck, HostData, run_host_checks
 
 INFO = CheckInfo("TST-001", "Test", Severity.HIGH, "why", "fix", "ref")
-DATA = HostData(ssh=SshConfig({}, "test"))
+NOTHING = Unavailable("test")
+DATA = HostData(ssh=NOTHING, accounts=NOTHING, shadow=NOTHING, etc=WritableSearch((), 0))
 
 
 def passes(data: HostData) -> Result:

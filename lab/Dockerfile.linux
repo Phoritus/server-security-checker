@@ -19,6 +19,8 @@ RUN uv sync --locked --no-dev --no-editable --no-cache --python /usr/bin/python3
 
 ARG VARIANT
 COPY lab/${VARIANT}/sshd.conf /etc/ssh/sshd_config.d/lab.conf
+COPY lab/${VARIANT}/setup.sh /tmp/setup.sh
+RUN sh /tmp/setup.sh && rm /tmp/setup.sh
 
 # Create fresh host keys at every first start, then run the SSH server in the foreground.
 CMD ["sh", "-c", "ssh-keygen -A && exec /usr/sbin/sshd -D -e"]

@@ -5,7 +5,8 @@ from collections.abc import Callable
 import pytest
 
 from ssc.checks.ssh import check_empty_passwords, check_password_login
-from ssc.collectors.ssh import SshConfig, Unavailable, parse_effective_config
+from ssc.collectors.base import Unavailable
+from ssc.collectors.ssh import SshConfig, parse_effective_config
 from ssc.models import Result, Severity, Status
 
 
