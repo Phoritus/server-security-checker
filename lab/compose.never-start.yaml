@@ -1,0 +1,40 @@
+# WARNING: NEVER START THESE CONTAINERS.
+#
+# Each one has a setting that could give a container control of your computer or expose it to
+# the network. They are only created, so that ssc can read their settings. Nothing runs and no
+# port opens. See docs/adr/0002-never-started-containers-for-dangerous-settings.md.
+#
+#   Create:  docker compose -f lab/compose.never-start.yaml create
+#   Remove:  docker compose -f lab/compose.never-start.yaml down
+name: ssc-lab-never-start
+
+# If someone starts one by mistake, it runs "true", which exits at once.
+x-common: &common
+  image: busybox:1.37
+  command: ["true"]
+  restart: "no"
+  user: "1000:1000"
+  mem_limit: 16m
+
+services:
+  privileged: # DKR-002
+    <<: *common
+    privileged: true
+
+  docker-socket: # DKR-003
+    <<: *common
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+  host-network: # DKR-004
+    <<: *common
+    network_mode: host
+
+  public-port: # DKR-005
+    <<: *common
+    ports:
+      - "18080:8080"
+
+  risky-capability: # DKR-006
+    <<: *common
+    cap_add: [SYS_ADMIN]

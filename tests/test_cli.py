@@ -147,3 +147,76 @@ def test_a_bad_allowed_port_exits_2() -> None:
     result = runner.invoke(cli.app, ["scan", "--host", "--allow-port", "ssh"])
     assert result.exit_code == 2
     assert "22/tcp" in result.stderr
+
+
+FAILED_CONTAINER = ScanResult(results=(INFO.result(Status.FAIL, "app (running)", "seen"),))
+
+
+def use_docker(monkeypatch: pytest.MonkeyPatch, scan: ScanResult) -> list[tuple[bool, list[str]]]:
+    calls: list[tuple[bool, list[str]]] = []
+
+    def fake(include_stopped: bool, projects: list[str]) -> ScanResult:
+        calls.append((include_stopped, projects))
+        return scan
+
+    monkeypatch.setattr(cli, "scan_docker", fake)
+    return calls
+
+
+def test_docker_options_reach_the_scan(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = use_docker(monkeypatch, FAILED_CONTAINER)
+    options = ["--include-stopped", "--project", "a", "--project", "b"]
+    assert runner.invoke(cli.app, ["scan", "--docker", *options]).exit_code == 1
+    assert calls == [(True, ["a", "b"])]
+
+
+def test_both_scans_are_put_in_one_report(monkeypatch: pytest.MonkeyPatch) -> None:
+    use_scan(monkeypatch, CLEAN)
+    use_docker(monkeypatch, FAILED_CONTAINER)
+    report = json.loads(runner.invoke(cli.app, ["scan", "--host", "--docker"]).stdout)
+    assert [r["target"] for r in report["results"]] == ["host", "app (running)"]
+
+
+def test_host_results_are_kept_when_docker_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    use_scan(monkeypatch, CLEAN)
+    use_docker(monkeypatch, ScanResult(results=(), errors=("Docker could not be reached.",)))
+    result = runner.invoke(cli.app, ["scan", "--host", "--docker"])
+    assert result.exit_code == 2
+    assert len(json.loads(result.stdout)["results"]) == 1
+    assert "Docker could not be reached." in result.stderr
+
+
+def test_a_docker_scan_works_on_a_system_that_is_not_linux(monkeypatch: pytest.MonkeyPatch) -> None:
+    use_docker(monkeypatch, FAILED_CONTAINER)
+    monkeypatch.setattr("sys.platform", "darwin")
+    assert runner.invoke(cli.app, ["scan", "--docker"]).exit_code == 1
+
+
+def test_notes_are_shown_in_the_summary(monkeypatch: pytest.MonkeyPatch) -> None:
+    use_docker(monkeypatch, ScanResult(results=(), notes=("No containers were found.",)))
+    assert "No containers were found." in runner.invoke(cli.app, ["scan", "--docker"]).stderr
+
+
+def test_a_skipped_container_check_does_not_suggest_sudo(monkeypatch: pytest.MonkeyPatch) -> None:
+    skipped = INFO.result(Status.SKIPPED, "app (running)", "unknown")
+    use_docker(monkeypatch, ScanResult(results=(skipped,)))
+    monkeypatch.setattr(cli, "is_root", lambda: False)
+    assert "sudo" not in runner.invoke(cli.app, ["scan", "--docker"]).stderr
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        ["--docker", "--allow-port", "22/tcp"],
+        ["--host", "--include-stopped"],
+        ["--host", "--project", "a"],
+    ],
+)
+def test_an_option_for_the_other_scan_exits_2(options: list[str]) -> None:
+    result = runner.invoke(cli.app, ["scan", *options])
+    assert result.exit_code == 2
+    assert "needs --" in result.stderr
+
+
+def test_list_checks_includes_the_docker_checks() -> None:
+    assert "DKR-001" in runner.invoke(cli.app, ["list-checks"]).stdout

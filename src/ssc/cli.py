@@ -14,7 +14,7 @@ from ssc.collectors.network import Port
 from ssc.models import ExitCode, Severity
 from ssc.reporters.json_report import render_json
 from ssc.reporters.summary import render_summary
-from ssc.scan import HOST_CHECKS, scan_host
+from ssc.scan import DOCKER_CHECKS, HOST_CHECKS, combine, scan_docker, scan_host
 
 # Plain help text: styled help prints straight to standard output, which is kept for the report.
 app = typer.Typer(add_completion=False, rich_markup_mode=None)
@@ -54,6 +54,22 @@ def _read_ports(values: list[str]) -> frozenset[Port]:
 def scan(
     ctx: typer.Context,
     host: Annotated[bool, typer.Option("--host", help="Check this Linux system.")] = False,
+    docker: Annotated[
+        bool, typer.Option("--docker", help="Check the running containers of the local Docker.")
+    ] = False,
+    include_stopped: Annotated[
+        bool,
+        typer.Option(
+            "--include-stopped", help="With --docker: also check containers that are not running."
+        ),
+    ] = False,
+    project: Annotated[
+        list[str] | None,
+        typer.Option(
+            metavar="NAME",
+            help="With --docker: check only this Compose project. Can be repeated.",
+        ),
+    ] = None,
     allow_port: Annotated[
         list[str] | None,
         typer.Option(
@@ -70,14 +86,23 @@ def scan(
     ] = Severity.LOW,
 ) -> None:
     """Run the checks and write a JSON report."""
-    if not host:
+    if not host and not docker:
         typer.echo(ctx.get_help(), err=True)
         raise typer.Exit(ExitCode.ERROR)
+    if allow_port and not host:
+        raise _fail("This option needs --host: --allow-port.")
+    if (include_stopped or project) and not docker:
+        raise _fail("This option needs --docker: --include-stopped or --project.")
     allowed_ports = _read_ports(allow_port or [])
-    if sys.platform != "linux":
+    if host and sys.platform != "linux":
         raise _fail("--host only works on Linux. Use WSL, a virtual machine or the lab.")
 
-    result = scan_host(allowed_ports)
+    scans = []
+    if host:
+        scans.append(scan_host(allowed_ports))
+    if docker:
+        scans.append(scan_docker(include_stopped, project or []))
+    result = combine(scans)
     report = render_json(result)
     if output is None:
         typer.echo(report)
@@ -88,7 +113,7 @@ def scan(
             raise _fail(f"could not write {output} ({error.strerror})") from error
 
     typer.echo(render_summary(result), err=True)
-    if result.skipped and not is_root():
+    if any(r.target == "host" for r in result.skipped) and not is_root():
         typer.echo("Some skipped checks may need root. To try again with root:", err=True)
         typer.echo(f"  {rerun_with_sudo(sys.argv)}", err=True)
     raise typer.Exit(result.exit_code(fail_on))
@@ -97,8 +122,8 @@ def scan(
 @app.command()
 def list_checks() -> None:
     """Show every check and its severity."""
-    for check in HOST_CHECKS:
-        typer.echo(f"{check.info.id}  {check.info.severity:<8}  {check.info.title}")
+    for info in [*(c.info for c in HOST_CHECKS), *(c.info for c in DOCKER_CHECKS)]:
+        typer.echo(f"{info.id}  {info.severity:<8}  {info.title}")
 
 
 def main() -> None:
