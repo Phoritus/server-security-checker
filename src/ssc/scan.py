@@ -5,7 +5,14 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from ssc.checks.base import CheckInfo
-from ssc.checks.ssh import LNX_001, check_root_login
+from ssc.checks.ssh import (
+    LNX_001,
+    LNX_002,
+    LNX_003,
+    check_empty_passwords,
+    check_password_login,
+    check_root_login,
+)
 from ssc.collectors.ssh import SshConfig, Unavailable, collect_ssh, find_sshd
 from ssc.models import Result, ScanResult, Status
 
@@ -36,7 +43,11 @@ def run_host_checks(checks: Sequence[HostCheck], data: HostData) -> ScanResult:
     return ScanResult(results=tuple(results), errors=tuple(errors))
 
 
-HOST_CHECKS = (HostCheck(LNX_001, lambda data: check_root_login(data.ssh)),)
+HOST_CHECKS = (
+    HostCheck(LNX_001, lambda data: check_root_login(data.ssh)),
+    HostCheck(LNX_002, lambda data: check_password_login(data.ssh)),
+    HostCheck(LNX_003, lambda data: check_empty_passwords(data.ssh)),
+)
 
 
 def scan_host() -> ScanResult:

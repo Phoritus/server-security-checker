@@ -15,6 +15,8 @@ CommandRunner = Callable[[Sequence[str]], CommandOutput]
 # a program that another user placed on PATH.
 SSHD_FOLDERS = (Path("/usr/sbin"), Path("/usr/local/sbin"), Path("/sbin"))
 MAX_INCLUDE_DEPTH = 16  # The same limit sshd uses
+# An old name that sshd still accepts, and its current name
+RENAMED = {"challengeresponseauthentication": "kbdinteractiveauthentication"}
 SETTING_LINE = re.compile(r"\s*([A-Za-z][A-Za-z0-9]*)(?:\s*=\s*|\s+)(.*)")
 
 
@@ -44,13 +46,17 @@ def find_sshd(folders: Sequence[Path] = SSHD_FOLDERS) -> Path | None:
     return None
 
 
+def _current_name(name: str) -> str:
+    return RENAMED.get(name.lower(), name.lower())
+
+
 def parse_effective_config(text: str) -> dict[str, str]:
     """Read the output of `sshd -T`: one lower-case name and its value per line."""
     settings: dict[str, str] = {}
     for line in text.splitlines():
         name, _, value = line.strip().partition(" ")
         if name:
-            settings.setdefault(name.lower(), value.strip())
+            settings.setdefault(_current_name(name), value.strip())
     return settings
 
 
@@ -74,7 +80,7 @@ def _global_settings(path: Path, base: Path, depth: int) -> Iterator[tuple[str, 
         found = SETTING_LINE.fullmatch(line)
         if not found:
             continue
-        name = found[1].lower()
+        name = _current_name(found[1])
         value = re.sub(r"(^|\s+)#.*$", "", found[2]).strip()
         if name == "match":
             in_match_block = value.lower() != "all"
