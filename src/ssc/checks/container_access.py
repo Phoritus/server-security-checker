@@ -152,7 +152,7 @@ SECRET_PATH = re.compile(
     r"|/etc/g?shadow-?|/etc/ssh|/etc/ssl/private(/.*)?"
     r"|(/root|/home/[^/]+)/\.(ssh|aws|kube|docker|gnupg)(/.*)?"
     r"|(/var)?/run/(containerd(/containerd\.sock)?|crio(/crio\.sock)?|podman(/podman\.sock)?)"
-    r"|/run/user/\d+/podman(/podman\.sock)?"
+    r"|(/var)?/run/user/\d+/podman(/podman\.sock)?"
 )
 # Host paths that decide what the host runs. Only a writable mount is a problem.
 CONTROL_PATH = re.compile(

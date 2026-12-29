@@ -62,7 +62,7 @@ For LNX-001 to LNX-003, `ssc` asks the SSH server for its real settings with `ss
 - **Why it matters:** whoever can use the Docker API controls the whole system.
 - **Fails:** a running `dockerd` offers its API on a TCP port without `tlsverify`, and that port is open on an address other than `127.0.0.1`. `ssc` reads the options of the program, `daemon.json` and the list of open ports. If the settings of the daemon cannot be read, the result is `SKIPPED`.
 - **Shown without a failure:** an unprotected port that only this system can reach.
-- **Limits:** firewall rules are not read. A port that `systemd` opens for Docker with `fd://` is not found, and neither are the APIs of other container tools. If someone changes `daemon.json` and does not restart Docker, `ssc` reads the new file and not the settings in use. Ports are compared by number, so another program on the same port number at another address could cause a false alarm.
+- **Limits:** firewall rules are not read. A port that `systemd` opens for Docker with `fd://` is not found, and neither are the APIs of other container tools. If someone changes `daemon.json` and does not restart Docker, `ssc` reads the new file and not the settings in use. A rootless daemon that keeps its settings outside `~/.config/docker` is not understood. Ports are compared by number, so another program on the same port number at another address could cause a false alarm.
 
 ## Docker checks
 
@@ -127,4 +127,4 @@ For LNX-001 to LNX-003, `ssc` asks the SSH server for its real settings with `ss
 - **Fails for any mount:** `/`, `/etc`, `/root`, `/home`, a user's home folder, `/proc`, `/var`, `/var/lib`, `/var/lib/docker`, `/etc/shadow`, `/etc/ssh`, `/etc/ssl/private`, folders with keys such as `.ssh` and `.aws`, and the control sockets of containerd, CRI-O and Podman.
 - **Fails only for a writable mount:** `/dev`, `/usr`, library folders, anything in `/boot`, `/sys`, `/proc/sys` or a program folder such as `/usr/bin`, kernel modules, and the files for scheduled jobs, `sudo`, `systemd` and PAM.
 - **Severity:** HIGH if a listed path is writable, MEDIUM if every one is read-only.
-- **Limits:** other paths are not reported, such as `/etc/nginx` or a project folder, even if they hold a secret. DKR-003 reports the Docker socket. The folders `/` and `/var` fail both checks, because they hold secrets and the socket.
+- **Limits:** other paths are not reported, such as `/etc/nginx` or a project folder, even if they hold a secret. One file in `/dev` is not reported, because Docker blocks devices that are not added with `--device`. DKR-003 reports the Docker socket. The folders `/` and `/var` fail both checks, because they hold secrets and the socket.

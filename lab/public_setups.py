@@ -1,16 +1,18 @@
 """Scan the services of public Docker setup files and check every answer.
 
 For each collection this script downloads the files, creates every service as a container that
-never starts, scans all of them at once, and compares the answers of ssc with answers worked out
+never starts, scans it, and compares the answers of ssc with answers worked out
 straight from the files. The rules in expected_failures() are written again on purpose and share
 no code with ssc, so a mistake in ssc shows up as a difference.
 
 The real image is always replaced by a harmless one, so its own default user is not tested.
 Mounts of relative folders are left out.
 
+Docker can stop answering with many hundreds of containers, so they are created, scanned and
+removed in groups.
+
     uv run lab/public_setups.py          Run everything and clean up
-    uv run lab/public_setups.py keep     The same, but leave the containers in place
-    uv run lab/public_setups.py clean    Only remove the containers
+    uv run lab/public_setups.py clean    Only remove containers of a run that was stopped
 """
 
 import json
@@ -33,7 +35,7 @@ COLLECTIONS = {
     "Haxxnet/Compose-Examples": ("73a65a318a1cb02a3aa4bfc3ecc33006604192d7", 290),
 }
 FOLDER = Path(__file__).parent.parent / "reports" / "public-setups"
-PROJECT = "ssc-public"
+PROJECT = "ssc-public"  # Reserved for this script, which removes it at the start
 SETTINGS = [
     "privileged",
     "ports",
@@ -45,7 +47,7 @@ SETTINGS = [
     "network_mode",
     "pid",
 ]
-SERVICES_PER_PROJECT = 110
+SERVICES_PER_GROUP = 50
 
 # Hundreds of containers at the same time can overload Docker
 COMPOSE = ("docker", "compose", "--parallel", "4")
@@ -165,76 +167,69 @@ def expected_failures(service: Service) -> set[str]:
     return {check for check, fails in answers.items() if fails}
 
 
-def create(services: dict[str, Service]) -> list[str]:
-    """Create the containers, but never start them. Returns the project names."""
-    names = sorted(services)
-    projects = []
-    for start in range(0, len(names), SERVICES_PER_PROJECT):
-        project = f"{PROJECT}-{start // SERVICES_PER_PROJECT}"
-        part = {name: services[name] for name in names[start : start + SERVICES_PER_PROJECT]}
-        command = (*COMPOSE, "-p", project, "-f", "-", "create")
-        done = run(*command, text=json.dumps({"services": part}).replace("$", "$$"))
-        if done.returncode:
-            sys.exit(f"Docker could not create the containers: {done.stderr[-500:]}")
-        projects.append(project)
-    return projects
-
-
 def clean() -> None:
-    found = run("docker", "compose", "ls", "--all", "--quiet", "--filter", f"name={PROJECT}-")
-    for project in found.stdout.split():
-        if re.fullmatch(rf"{PROJECT}-\d+", project):
-            run(*COMPOSE, "-p", project, "down").check_returncode()
+    run(*COMPOSE, "-p", PROJECT, "down").check_returncode()
 
 
-def scan(projects: list[str]) -> dict[tuple[str, str], str]:
-    options = [option for project in projects for option in ("--project", project)]
+def create(services: dict[str, Service]) -> None:
+    """Create the containers, but never start them."""
+    model = json.dumps({"services": services}).replace("$", "$$")
+    done = run(*COMPOSE, "-p", PROJECT, "-f", "-", "create", text=model)
+    if done.returncode:
+        sys.exit(f"Docker could not create the containers: {done.stderr[-500:]}")
+
+
+def scan() -> dict[tuple[str, str], str]:
     command = [sys.executable, "-c", "from ssc.cli import main; main()", "scan", "--docker"]
-    done = run(*command, "--include-stopped", *options)
+    done = run(*command, "--include-stopped", "--project", PROJECT)
     report = json.loads(done.stdout)
     if report["errors"]:
         sys.exit(f"The scan had an error: {report['errors']}")
     return {(r["target"].split(" ")[0], r["id"]): r["status"] for r in report["results"]}
 
 
+def read_collection(name: str, commit: str, expected: int) -> dict[str, Service]:
+    files = download(name, commit)
+    with ThreadPoolExecutor(6) as pool:
+        answers = list(pool.map(read_services, files))
+    services = {k: v for found in answers if found for k, v in found.items()}
+    unread = sum(found is None for found in answers)
+    print(f"{name}: {len(files)} files, {unread} unreadable, {len(services)} services", flush=True)
+    if len(services) != expected:
+        sys.exit(f"Expected {expected} services. Was a file not read?")
+    return services
+
+
 def main(mode: str = "") -> int:
     clean()
     if mode == "clean":
         return 0
-    collections: dict[str, dict[str, Service]] = {}
+    containers = compared = different = 0
     for name, (commit, expected) in COLLECTIONS.items():
-        files = download(name, commit)
-        with ThreadPoolExecutor(6) as pool:
-            answers = list(pool.map(read_services, files))
-        collections[name] = {k: v for found in answers if found for k, v in found.items()}
-        unread = sum(found is None for found in answers)
-        count = len(collections[name])
-        print(f"{name}: {len(files)} files, {unread} unreadable, {count} services", flush=True)
-        if count != expected:
-            sys.exit(f"Expected {expected} services in {name}. Was a file not read?")
-
-    everything = {k: v for services in collections.values() for k, v in services.items()}
-    try:
-        statuses = scan(create(everything))
-    finally:
-        if mode != "keep":
-            clean()
-
-    different = compared = 0
-    for name, services in collections.items():
+        services = read_collection(name, commit, expected)
+        names = sorted(services)
         findings: Counter[str] = Counter()
-        for container, service in services.items():
-            failures = expected_failures(service)
-            for check in (f"DKR-{number:03}" for number in range(1, 12)):
-                want = "FAIL" if check in failures else "PASS"
-                got = statuses.get((container, check), "no result")
-                findings[check] += got == "FAIL"
-                compared += 1
-                if want != got:
-                    different += 1
-                    print(f"  DIFFERENT {container} {check}: expected {want}, got {got}")
-        print(name, " ".join(f"{check}={findings[check]}" for check in sorted(findings)))
-    print(f"{len(everything)} containers, {compared} answers compared, {different} different")
+        for start in range(0, len(names), SERVICES_PER_GROUP):
+            group = {k: services[k] for k in names[start : start + SERVICES_PER_GROUP]}
+            try:
+                create(group)
+                statuses = scan()
+            finally:
+                clean()
+            for container, service in group.items():
+                failures = expected_failures(service)
+                for check in (f"DKR-{number:03}" for number in range(1, 12)):
+                    want = "FAIL" if check in failures else "PASS"
+                    got = statuses.get((container, check), "no result")
+                    findings[check] += got == "FAIL"
+                    compared += 1
+                    if want != got:
+                        different += 1
+                        print(f"  DIFFERENT {container} {check}: expected {want}, got {got}")
+        containers += len(services)
+        shown = " ".join(f"{check}={findings[check]}" for check in sorted(findings))
+        print(f"  findings: {shown}", flush=True)
+    print(f"{containers} containers, {compared} answers compared, {different} different")
     return 1 if different else 0
 
 

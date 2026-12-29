@@ -258,6 +258,7 @@ def test_selinux_that_is_off_is_shown_without_a_failure(option: str) -> None:
         "/run/containerd/containerd.sock",
         "/var/run/podman/podman.sock",
         "/run/user/1000/podman/podman.sock",
+        "/var/run/user/1000/podman/podman.sock",
         "/etc/ssl/private/site.key",
     ],
 )

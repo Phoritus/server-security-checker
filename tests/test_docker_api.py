@@ -201,3 +201,14 @@ def test_a_daemon_of_a_normal_user_has_its_own_configuration() -> None:
     assert default_config(0) == Path("/etc/docker/daemon.json")
     if os.getuid():
         assert default_config(os.getuid()) == Path.home() / ".config/docker/daemon.json"
+
+
+def test_the_configuration_of_the_owner_of_the_daemon_is_used(tmp_path: Path) -> None:
+    asked: list[int] = []
+
+    def config_for(user: int) -> Path:
+        asked.append(user)
+        return tmp_path / "missing.json"
+
+    collect_docker_api(daemon(tmp_path), config_for)
+    assert asked == [(tmp_path / "42").stat().st_uid]

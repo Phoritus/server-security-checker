@@ -85,3 +85,10 @@ def test_an_account_that_is_missing_from_the_shadow_file_is_never_a_pass(tmp_pat
 def test_a_name_that_is_used_twice_counts_as_root(tmp_path: Path) -> None:
     result = scan(tmp_path, ROOT + "root:x:1000:1000::/:/bin/sh\n", "root::1::::::\n")
     assert result.severity is Severity.CRITICAL
+
+
+def test_root_in_one_file_and_a_user_with_the_same_name_in_the_other_is_critical(
+    tmp_path: Path,
+) -> None:
+    accounts = "admin::0:0::/:/bin/sh\nadmin:x:1000:1000::/:/bin/sh\n"
+    assert scan(tmp_path, accounts, "admin::1::::::\n").severity is Severity.CRITICAL

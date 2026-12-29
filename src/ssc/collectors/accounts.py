@@ -84,7 +84,7 @@ def collect_empty_passwords(
             name, separator, rest = line.partition(":")
             missing.discard(name)
             if separator and rest.startswith(":") and name in in_shadow:
-                empty[name] = in_shadow[name]
+                empty[name] = min(in_shadow[name], empty.get(name, in_shadow[name]))
             elif line.strip() and ":" not in rest:
                 broken += 1
         if broken:
