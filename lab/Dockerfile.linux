@@ -1,6 +1,6 @@
 # One image recipe for both Linux lab containers. Only the files in lab/<VARIANT>/ differ.
 # Build it from the repository root: see lab/compose.linux.yaml.
-FROM ghcr.io/astral-sh/uv:latest AS uv
+FROM ghcr.io/astral-sh/uv:0.11.6 AS uv
 
 FROM ubuntu:24.04
 COPY --from=uv /uv /usr/local/bin/uv
