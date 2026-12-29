@@ -24,7 +24,7 @@ Three public collections were used:
 - [Awesome Compose](https://github.com/docker/awesome-compose): examples from Docker.
 - [Compose Examples](https://github.com/Haxxnet/Compose-Examples): setups for popular self-hosted software. `ssc` was not changed for this collection before its first scan.
 
-A script created each service as a container that never starts. A second set of rules, which shares no code with `ssc`, worked out the right answers straight from the files.
+A script created each service as a container that never starts. A second set of rules, which shares no code with `ssc`, worked out the right answers straight from the files. The script works in groups of 50, because creating hundreds of containers together made Docker stop answering on the test computer. The picture below comes from an earlier scan of all 834 at once.
 
 **The first try found a bug.** `ssc` 1.0.0 put all container IDs into one command. With hundreds of containers that command is too long for Windows, and `ssc` wrongly said that Docker could not be reached. Now it asks in groups of 100.
 
@@ -119,7 +119,9 @@ You need Docker and uv.
 ```bash
 lab/run.sh                      # Includes test 4, also runs on GitHub for every change
 lab/real-linux.sh               # Tests 2 and 3
-uv run lab/public_setups.py     # Test 1, about 10 minutes
+uv run lab/public_setups.py     # Test 1
 ```
+
+The last two also run on GitHub when the code or the lab changes. Each took about one minute there on 29 December 2026, with the same results as in this report.
 
 The second script does not repeat the attack with `su` or the calls from a stranger. Those, and test 5, were done by hand.
