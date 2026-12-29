@@ -7,6 +7,7 @@ from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ssc.collectors.base import Unavailable
 from ssc.collectors.command import CommandError, CommandOutput, run_command
 
 CommandRunner = Callable[[Sequence[str]], CommandOutput]
@@ -18,13 +19,6 @@ MAX_INCLUDE_DEPTH = 16  # The same limit sshd uses
 # An old name that sshd still accepts, and its current name
 RENAMED = {"challengeresponseauthentication": "kbdinteractiveauthentication"}
 SETTING_LINE = re.compile(r"\s*([A-Za-z][A-Za-z0-9]*)(?:\s*=\s*|\s+)(.*)")
-
-
-@dataclass(frozen=True)
-class Unavailable:
-    """Data that could not be read, and why."""
-
-    reason: str
 
 
 @dataclass(frozen=True)

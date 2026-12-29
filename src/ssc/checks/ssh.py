@@ -1,7 +1,8 @@
 """Checks on the SSH server's settings."""
 
 from ssc.checks.base import CheckInfo
-from ssc.collectors.ssh import SshConfig, Unavailable
+from ssc.collectors.base import Unavailable
+from ssc.collectors.ssh import SshConfig
 from ssc.models import Result, Severity, Status
 
 LNX_001 = CheckInfo(

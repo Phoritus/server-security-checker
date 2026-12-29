@@ -3,7 +3,8 @@
 import pytest
 
 from ssc.checks.ssh import check_root_login
-from ssc.collectors.ssh import SshConfig, Unavailable
+from ssc.collectors.base import Unavailable
+from ssc.collectors.ssh import SshConfig
 from ssc.models import Severity, Status
 
 

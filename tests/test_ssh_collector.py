@@ -3,11 +3,11 @@ from pathlib import Path
 
 import pytest
 
+from ssc.collectors.base import Unavailable
 from ssc.collectors.command import CommandError, CommandOutput
 from ssc.collectors.ssh import (
     CommandRunner,
     SshConfig,
-    Unavailable,
     collect_ssh,
     find_sshd,
     parse_effective_config,
