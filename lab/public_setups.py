@@ -49,8 +49,8 @@ SETTINGS = [
 ]
 SERVICES_PER_GROUP = 50
 
-# Hundreds of containers at the same time can overload Docker
-COMPOSE = ("docker", "compose", "--parallel", "4")
+# Many requests at the same time can overload Docker
+COMPOSE = ("docker", "compose", "--parallel", "2")
 
 Service = dict[str, Any]
 
