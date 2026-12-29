@@ -6,7 +6,14 @@ from ssc.scan import HostCheck, HostData, run_host_checks
 
 INFO = CheckInfo("TST-001", "Test", Severity.HIGH, "why", "fix", "ref")
 NOTHING = Unavailable("test")
-DATA = HostData(ssh=NOTHING, accounts=NOTHING, shadow=NOTHING, etc=WritableSearch((), 0))
+DATA = HostData(
+    ssh=NOTHING,
+    accounts=NOTHING,
+    shadow=NOTHING,
+    etc=WritableSearch((), 0),
+    listeners=NOTHING,
+    allowed_ports=frozenset(),
+)
 
 
 def passes(data: HostData) -> Result:

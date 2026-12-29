@@ -8,6 +8,7 @@ from pathlib import Path
 from ssc.checks.accounts import LNX_004, check_extra_root_accounts
 from ssc.checks.base import CheckInfo
 from ssc.checks.files import LNX_005, LNX_006, check_shadow_permissions, check_world_writable
+from ssc.checks.network import LNX_007, check_exposed_services
 from ssc.checks.ssh import (
     LNX_001,
     LNX_002,
@@ -24,6 +25,7 @@ from ssc.collectors.files import (
     collect_permissions,
     find_world_writable,
 )
+from ssc.collectors.network import Listeners, Port, collect_listeners
 from ssc.collectors.ssh import SshConfig, collect_ssh, find_sshd
 from ssc.models import Result, ScanResult, Status
 
@@ -34,6 +36,8 @@ class HostData:
     accounts: Accounts | Unavailable
     shadow: FilePermissions | Unavailable
     etc: WritableSearch
+    listeners: Listeners | Unavailable
+    allowed_ports: frozenset[Port]
 
 
 @dataclass(frozen=True)
@@ -64,14 +68,17 @@ HOST_CHECKS = (
     HostCheck(LNX_004, lambda data: check_extra_root_accounts(data.accounts)),
     HostCheck(LNX_005, lambda data: check_shadow_permissions(data.shadow)),
     HostCheck(LNX_006, lambda data: check_world_writable(data.etc)),
+    HostCheck(LNX_007, lambda data: check_exposed_services(data.listeners, data.allowed_ports)),
 )
 
 
-def scan_host() -> ScanResult:
+def scan_host(allowed_ports: frozenset[Port]) -> ScanResult:
     data = HostData(
         ssh=collect_ssh(find_sshd(), is_root=os.geteuid() == 0),
         accounts=collect_accounts(),
         shadow=collect_permissions(Path("/etc/shadow")),
         etc=find_world_writable(Path("/etc")),
+        listeners=collect_listeners(),
+        allowed_ports=allowed_ports,
     )
     return run_host_checks(HOST_CHECKS, data)

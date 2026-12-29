@@ -126,6 +126,6 @@ def test_a_long_list_is_capped_and_the_total_is_shown() -> None:
 def test_a_name_that_is_not_utf8_can_be_reported(etc: Path) -> None:
     raw = os.fsencode(etc) + b"/bad\xff"
     os.close(os.open(raw, os.O_CREAT))
-    os.chmod(raw, 0o666)  # noqa: S103 - the unsafe permission is what the test looks for
+    os.chmod(raw, 0o666)
     result = check_world_writable(find_world_writable(etc))
     assert "bad\ufffd" in result.model_dump_json()

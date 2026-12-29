@@ -10,6 +10,7 @@ from typing import Annotated
 
 import typer
 
+from ssc.collectors.network import Port
 from ssc.models import ExitCode, Severity
 from ssc.reporters.json_report import render_json
 from ssc.reporters.summary import render_summary
@@ -42,10 +43,24 @@ def _fail(message: str) -> typer.Exit:
     return typer.Exit(ExitCode.ERROR)
 
 
+def _read_ports(values: list[str]) -> frozenset[Port]:
+    try:
+        return frozenset(Port.parse(value) for value in values)
+    except ValueError as error:
+        raise _fail(str(error)) from error
+
+
 @app.command()
 def scan(
     ctx: typer.Context,
     host: Annotated[bool, typer.Option("--host", help="Check this Linux system.")] = False,
+    allow_port: Annotated[
+        list[str] | None,
+        typer.Option(
+            metavar="PORT/PROTOCOL",
+            help="With --host: accept this exposed port, for example 22/tcp. Can be repeated.",
+        ),
+    ] = None,
     output: Annotated[
         Path | None, typer.Option(help="Write the report to this file instead of the terminal.")
     ] = None,
@@ -58,10 +73,11 @@ def scan(
     if not host:
         typer.echo(ctx.get_help(), err=True)
         raise typer.Exit(ExitCode.ERROR)
+    allowed_ports = _read_ports(allow_port or [])
     if sys.platform != "linux":
         raise _fail("--host only works on Linux. Use WSL, a virtual machine or the lab.")
 
-    result = scan_host()
+    result = scan_host(allowed_ports)
     report = render_json(result)
     if output is None:
         typer.echo(report)

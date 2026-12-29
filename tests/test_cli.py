@@ -6,6 +6,7 @@ from typer.testing import CliRunner
 
 from ssc import cli
 from ssc.checks.base import CheckInfo
+from ssc.collectors.network import Port
 from ssc.models import ScanResult, Severity, Status
 
 INFO = CheckInfo("TST-001", "Root login", Severity.MEDIUM, "why", "fix", "ref")
@@ -17,7 +18,7 @@ runner = CliRunner()
 
 
 def use_scan(monkeypatch: pytest.MonkeyPatch, scan: ScanResult, root: bool = True) -> None:
-    monkeypatch.setattr(cli, "scan_host", lambda: scan)
+    monkeypatch.setattr(cli, "scan_host", lambda allowed_ports: scan)
     monkeypatch.setattr(cli, "is_root", lambda: root)
 
 
@@ -118,7 +119,7 @@ def test_scanning_a_host_that_is_not_linux_exits_2(monkeypatch: pytest.MonkeyPat
 def test_an_unexpected_crash_exits_2_without_a_traceback(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    def crash() -> ScanResult:
+    def crash(allowed_ports: frozenset[Port]) -> ScanResult:
         raise RuntimeError("private detail")
 
     monkeypatch.setattr(cli, "scan_host", crash, raising=False)
@@ -127,3 +128,22 @@ def test_an_unexpected_crash_exits_2_without_a_traceback(
         cli.main()
     assert stopped.value.code == 2
     assert "private detail" not in capsys.readouterr().err
+
+
+def test_allowed_ports_reach_the_scan(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[frozenset[Port]] = []
+
+    def fake_scan(allowed_ports: frozenset[Port]) -> ScanResult:
+        seen.append(allowed_ports)
+        return CLEAN
+
+    monkeypatch.setattr(cli, "scan_host", fake_scan)
+    options = ["--allow-port", "22/tcp", "--allow-port", "53/udp"]
+    assert runner.invoke(cli.app, ["scan", "--host", *options]).exit_code == 0
+    assert seen == [frozenset({Port(22, "tcp"), Port(53, "udp")})]
+
+
+def test_a_bad_allowed_port_exits_2() -> None:
+    result = runner.invoke(cli.app, ["scan", "--host", "--allow-port", "ssh"])
+    assert result.exit_code == 2
+    assert "22/tcp" in result.stderr
