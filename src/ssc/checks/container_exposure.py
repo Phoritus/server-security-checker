@@ -1,7 +1,7 @@
 """Checks on what a container exposes, and on what it can use up."""
 
 from ssc.checks.base import CheckInfo
-from ssc.collectors.docker import Container, PublishedPort
+from ssc.collectors.docker import Container, PublishedPort, Variable
 from ssc.models import Result, Severity, Status
 
 DKR_005 = CheckInfo(
@@ -21,7 +21,7 @@ DKR_005 = CheckInfo(
 
 DKR_007 = CheckInfo(
     id="DKR-007",
-    title="Environment variable names suggest a plain-text secret",
+    title="Environment variables seem to hold a plain-text secret",
     severity=Severity.MEDIUM,
     why_it_matters=(
         "Anyone who can inspect the container can read its variables, and programs often write "
@@ -54,6 +54,7 @@ SECRET_WORDS = (
     "APIKEY",
     "ACCESS_KEY",
     "PRIVATE_KEY",
+    "ENCRYPTION_KEY",
     "CREDENTIAL",
 )
 
@@ -88,7 +89,7 @@ def check_secret_variables(container: Container) -> Result:
             Status.SKIPPED, container.target, "Docker did not report the environment variables."
         )
     names = sorted(
-        name for name, has_value in container.environment.items() if has_value and _is_secret(name)
+        name for name, variable in container.environment.items() if _is_secret(name, variable)
     )
     if names:
         return DKR_007.result(
@@ -97,16 +98,24 @@ def check_secret_variables(container: Container) -> Result:
             f"Variables with a value, which is not shown here: {', '.join(names)}",
         )
     return DKR_007.result(
-        Status.PASS, container.target, "No variable name suggests a plain-text secret."
+        Status.PASS, container.target, "No variable seems to hold a plain-text secret."
     )
 
 
-def _is_secret(name: str) -> bool:
+def _is_secret(name: str, variable: Variable) -> bool:
+    if not variable.has_value:
+        return False
+    if variable.has_url_password:
+        return True
     name = name.upper()
     if name.endswith("_FILE"):  # Holds the path of a secret, not the secret
         return False
-    # TOKEN must be a whole word: MAX_TOKENS is a number, not a secret
-    return "TOKEN" in name.split("_") or any(word in name for word in SECRET_WORDS)
+    # These must be whole words: MAX_TOKENS is a number, and BYPASS is not a password.
+    # PASS and PWD also need another word: PWD alone is the current folder.
+    words = name.split("_")
+    if "TOKEN" in words or (len(words) > 1 and not {"PASS", "PWD"}.isdisjoint(words)):
+        return True
+    return any(word in name for word in SECRET_WORDS)
 
 
 def check_memory_limit(container: Container) -> Result:

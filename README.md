@@ -65,7 +65,7 @@ ssc list-checks
 | DKR-004 | Container uses the host network | MEDIUM |
 | DKR-005 | Port is published on all interfaces | MEDIUM |
 | DKR-006 | Risky Linux capabilities are added | HIGH |
-| DKR-007 | Environment variable names suggest a plain-text secret | MEDIUM |
+| DKR-007 | Environment variables seem to hold a plain-text secret | MEDIUM |
 | DKR-008 | No memory limit is set | LOW |
 
 The severity levels are this project's own judgement, not an official score. [The check reference](docs/checks.md) explains why each check matters, its exact rule and its known limits.
@@ -89,7 +89,7 @@ Collectors read data and make no decisions. Checks decide and read nothing. That
 - Some findings can be fine for your system, such as a web server that is meant to be public. Read the reason before you change anything.
 - `ssc` does not read firewall rules, so an open port may still be blocked.
 - SSH `Match` blocks can change the rules for some users. `ssc` checks only the general rules.
-- A password hidden inside another value, such as `DATABASE_URL`, is not found.
+- A secret in a variable with an unusual name, such as `NEO4J_AUTH`, is not found.
 - **A lab container is not a full server.** The Linux lab containers run as root because they stand in for whole servers, so the Docker scan of the lab leaves them out.
 
 ## Safety of the lab

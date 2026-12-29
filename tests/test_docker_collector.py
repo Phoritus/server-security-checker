@@ -9,6 +9,7 @@ from ssc.collectors.docker import (
     DockerError,
     Mount,
     PublishedPort,
+    Variable,
     collect_containers,
     parse_container,
 )
@@ -114,7 +115,11 @@ def test_a_missing_docker_command_is_an_error() -> None:
 
 def test_values_of_variables_are_never_kept() -> None:
     data = parse_container(inspect_data(Env=["A_PASSWORD=hunter2=x", "EMPTY=", "BARE"]))
-    assert data.environment == {"A_PASSWORD": True, "EMPTY": False, "BARE": False}
+    assert data.environment == {
+        "A_PASSWORD": Variable(has_value=True),
+        "EMPTY": Variable(has_value=False),
+        "BARE": Variable(has_value=False),
+    }
     assert "hunter2" not in repr(data)
 
 
@@ -175,3 +180,38 @@ def test_missing_and_malformed_data_become_none() -> None:
 @pytest.mark.parametrize("ports", [{"80/tcp": "text"}, {"80/tcp": ["text"]}, {"80/tcp": 5}])
 def test_malformed_ports_become_none(ports: object) -> None:
     assert parse_container(inspect_data(PortBindings=ports)).ports is None
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("postgres://app:hunter2@db/app", True),
+        ("db+postgresql://airflow:airflow@postgres/airflow", True),
+        ("redis://:hunter2@redis:6379/0", True),
+        ("amqp://a:b@one,amqp://c:d@two", True),
+        ("http://couchdb:5984", False),
+        ("http://user@host:80/path", False),
+        ("http://user:@host", False),
+        ("http://host:80/a:b@c", False),
+        ("PLAINTEXT://kafka:9092", False),
+        ("text", False),
+    ],
+)
+def test_a_password_inside_an_address_is_noticed_but_not_kept(value: str, expected: bool) -> None:
+    data = parse_container(inspect_data(Env=[f"SOME_URL={value}"]))
+    assert data.environment == {"SOME_URL": Variable(has_value=True, has_url_password=expected)}
+    assert "hunter2" not in repr(data)
+
+
+def test_many_containers_are_inspected_in_groups() -> None:
+    ids = [f"{n:064}" for n in range(544)]
+    docker = FakeDocker({"a": ids})
+    sizes: list[int] = []
+
+    def run(args: Sequence[str]) -> CommandOutput:
+        sizes.append(sum(len(arg) + 1 for arg in args))
+        return docker(args)
+
+    found = collect_containers("docker", run=run).containers
+    assert [c.name for c in found] == ids
+    assert max(sizes) < 32_000  # The limit for one command on Windows
